@@ -24,13 +24,13 @@ use Waffle\Commons\Routing\Matching\RoutePattern;
  *
  * @internal
  */
+#[WorkerSafe(
+    scope: 'boot-time',
+    reason: 'written only while RouteTrie::build() or fromArray() assembles the tree; a built trie is never written to again and is safe to hold for the worker lifetime',
+)]
 final class TrieNode
 {
     /** @var array<string, TrieNode> Static segment children, keyed by literal segment. */
-    #[WorkerSafe(
-        scope: 'boot-time',
-        reason: 'mutable only during RouteTrie::build(); a built trie is never written to again and is safe to hold for the worker lifetime',
-    )]
     public array $static = [];
 
     /**
@@ -39,17 +39,9 @@ final class TrieNode
      *
      * @var array<string, array{placeholder: SegmentPlaceholder, node: TrieNode}>
      */
-    #[WorkerSafe(
-        scope: 'boot-time',
-        reason: 'mutable only during RouteTrie::build(); a built trie is never written to again and is safe to hold for the worker lifetime',
-    )]
     public array $dynamic = [];
 
     /** @var list<array{order: int, route: MatchedRoute}> Routes whose path ends at this node. */
-    #[WorkerSafe(
-        scope: 'boot-time',
-        reason: 'mutable only during RouteTrie::build(); a built trie is never written to again and is safe to hold for the worker lifetime',
-    )]
     public array $routes = [];
 
     /**
@@ -59,10 +51,6 @@ final class TrieNode
      *
      * @var list<array{order: int, route: MatchedRoute, pattern: RoutePattern}>
      */
-    #[WorkerSafe(
-        scope: 'boot-time',
-        reason: 'mutable only during RouteTrie::build(); a built trie is never written to again and is safe to hold for the worker lifetime',
-    )]
     public array $patternRoutes = [];
 
     /**

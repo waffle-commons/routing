@@ -14,6 +14,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 
 ### Fixed
 - M-http-10.
+- M-http-19: `TrieNode` declares its boot-time worker-safety exception once, on the class, instead of on each field.
 
 ### Changed
 - CI: TruffleHog v3.100.0 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.
