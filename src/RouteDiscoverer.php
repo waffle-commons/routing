@@ -12,30 +12,30 @@ final readonly class RouteDiscoverer
 {
     private RouteParser $parser;
 
-    /**
-     * @var array<array-key, string>|false
-     */
-    private array|false $files;
-
-    public function __construct(string|false $directory)
-    {
+    public function __construct(
+        private string|false $directory,
+    ) {
         $this->parser = new RouteParser();
-        $this->files = new ControllerFinder()->find(directory: $directory);
     }
 
     /**
+     * Scans the directory and parses every controller it holds. The scan runs
+     * here, not in the constructor, so a router whose routes come from the cache
+     * never walks the tree. The container is not used.
+     *
      * @return list<MatchedRoute>
      *
      * @throws DuplicateRouteException when two controllers declare the same path and an overlapping method
      */
     public function discover(ContainerInterface $_container): array
     {
-        if (!$this->files) {
+        $files = new ControllerFinder()->find(directory: $this->directory);
+        if ($files === false) {
             return [];
         }
 
         $routes = [];
-        foreach ($this->files as $file) {
+        foreach ($files as $file) {
             foreach ($this->parser->parse($file) as $route) {
                 $this->parser->assertUnique($route, $routes);
                 $routes[] = $route;

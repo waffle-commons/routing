@@ -16,10 +16,12 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - M-http-10.
 - M-http-14: route discovery throws `DuplicateRouteException`, naming both handlers, when two methods (of one controller or of two) declare the same path for an overlapping HTTP method; the second route used to be dropped silently.
 - M-http-13: `Router::$directory` is now set by the constructor (reading it threw) and, with `Router::$files`, loses its pass-through hook.
+- M-http-16: `ControllerFinder` parses only files ending in `.php` (a `.php.bak` was parsed), and `RouteDiscoverer` scans the directory in `discover()` instead of its constructor, so a router booting from the cache no longer walks the controller tree; `RequestTrait::getPathUri()` splits on `/` instead of `DIRECTORY_SEPARATOR`.
 - M-http-19: `TrieNode` declares its boot-time worker-safety exception once, on the class, instead of on each field.
 
 ### Deprecated
 - M-http-13: `Router::$directory` and `Router::$files`, read by nothing; removed in 1.0.0-RC1.
+- M-http-16: `RequestTrait::getPathUri()` (the trait's only method), used by nothing; removed in 1.0.0-RC1.
 
 ### Changed
 - CI: TruffleHog v3.100.0 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.

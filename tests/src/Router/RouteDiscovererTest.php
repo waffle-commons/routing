@@ -52,6 +52,23 @@ final class RouteDiscovererTest extends TestCase
         static::assertEmpty($discoverer->discover($container));
     }
 
+    /**
+     * The directory is scanned when routes are discovered, not when the discoverer
+     * is built: a router whose routes come from the cache never walks the tree.
+     */
+    public function testDiscoverScansTheDirectoryWhenCalled(): void
+    {
+        $discoverer = new RouteDiscoverer(directory: $this->tempDir);
+        $copy = $this->tempDir . '/TempController.php';
+        copy(__DIR__ . '/../Helper/Controller/TempController.php', $copy);
+
+        try {
+            static::assertCount(5, $discoverer->discover(new MockContainer()));
+        } finally {
+            unlink($copy);
+        }
+    }
+
     public function testDiscoverFindsRoutes(): void
     {
         // Point to the Helper/Controller directory where TempController resides
