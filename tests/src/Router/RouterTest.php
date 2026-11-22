@@ -215,6 +215,16 @@ final class RouterTest extends TestCase
         static::assertFalse($files->hasHooks());
     }
 
+    public function testRouteTableIsAPlainPublicList(): void
+    {
+        $routes = new \ReflectionProperty(Router::class, 'routes');
+
+        static::assertTrue($routes->isPublic());
+        static::assertSame('array', (string) $routes->getType());
+        static::assertFalse($routes->hasHooks());
+        static::assertSame([], $routes->getValue(new Router(directory: false)));
+    }
+
     public function testRouterHandlesNonExistentDirectoryGracefully(): void
     {
         $badRouter = new Router(directory: __DIR__ . '/NonExistentDirectory');

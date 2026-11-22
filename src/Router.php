@@ -42,19 +42,16 @@ final class Router implements RouterInterface
         scope: 'boot-time',
         reason: 'boot-time trie/route assembly; built once in boot() (or rehydrated from cache) and frozen for the worker lifetime',
     )]
-    public array $routes {
-        set => $this->routes = $value;
-    }
+    public array $routes;
 
     private readonly RouteDiscoverer $discoverer;
 
     /**
      * Prebuilt static lookup tree (AOT-02). Built once at {@see self::boot()} (or
      * loaded from cache) and frozen for the worker lifetime: lookups walk it in
-     * O(depth) instead of the sequential `foreach`. Null when routes are seeded
-     * directly (e.g. via the public `routes` setter in tests) without a boot
-     * pass, in which case {@see self::resolve()} transparently falls back to the
-     * sequential matcher — behaviour is identical either way.
+     * O(depth) instead of the sequential `foreach`. Null before a boot pass, in
+     * which case {@see self::resolve()} falls back to the sequential matcher over
+     * `routes`; behaviour is identical either way.
      */
     #[WorkerSafe(
         scope: 'boot-time',

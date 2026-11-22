@@ -16,7 +16,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - M-http-10.
 - M-http-08: the routing classes drop under Mago's kan-defect threshold (Router was 2.65, RouteTrie 2.44): matching, the 405 and the Allow set live in one place, the trie artifact serialises its nodes instead of re-narrowing a nested array, and `mago.toml` now enables `kan-defect` so the score cannot climb back.
 - M-http-14: route discovery throws `DuplicateRouteException`, naming both handlers, when two methods (of one controller or of two) declare the same path for an overlapping HTTP method; the second route used to be dropped silently.
-- M-http-13: `Router::$directory` is now set by the constructor (reading it threw) and, with `Router::$files`, loses its pass-through hook.
+- M-http-13: `Router::$directory` is now set by the constructor (reading it threw) and, with `Router::$files` and `Router::$routes`, loses its pass-through hook.
 - M-http-16: `ControllerFinder` parses only files ending in `.php` (a `.php.bak` was parsed), and `RouteDiscoverer` scans the directory in `discover()` instead of its constructor, so a router booting from the cache no longer walks the controller tree; `RequestTrait::getPathUri()` splits on `/` instead of `DIRECTORY_SEPARATOR`.
 - M-http-03 (routing half): `Router` no longer narrows the cached route table through a `mixed` docblock; the table is cached as plain arrays (`RouteTableCodec`) and rebuilt on read, so a JSON-backed PSR-16 adapter now hits the route cache instead of re-discovering on every boot. Object entries written by earlier builds are still accepted.
 - M-http-19: `TrieNode` declares its boot-time worker-safety exception once, on the class, instead of on each field.
