@@ -486,53 +486,32 @@ final class RouteTrieTest extends TestCase
     }
 
     /**
-     * A stale or hand-rolled artifact must not smuggle malformed entries into the
-     * matcher: {@see TrieNode::fromArray()} drops any route entry that is not a
-     * `{order: int, route: MatchedRoute}` pair, any non-array static child, and
-     * an array-less node — leaving an empty trie that resolves to null.
+     * The AOT cycle: the artifact goes through `serialize()` + `unserialize()` (the
+     * build step's cache format) and resolves exactly like the original trie.
      */
-    public function testFromArrayDropsMalformedEntries(): void
+    public function testSerializedArtifactRoundTrips(): void
     {
-        $valid = new MatchedRoute(
-            className: 'App\\Controller\\X',
-            method: 'ok',
-            arguments: [],
-            path: '/ok',
-            name: 'ok_route',
-            methods: ['GET'],
-        );
+        $original = $this->trie();
+        $thawed = unserialize(serialize($original->toArray()));
+        static::assertIsArray($thawed);
 
-        $rehydrated = RouteTrie::fromArray([
-            'format' => RouteTrie::FORMAT,
-            'static' => [
-                '' => [
-                    'routes' => [
-                        'not-an-array', // dropped: not an array entry
-                        ['order' => 'nope', 'route' => $valid], // dropped: order is not an int
-                        ['order' => 0, 'route' => 'not-a-route'], // dropped: route is not a MatchedRoute
-                    ],
-                    'static' => [
-                        'broken' => 'not-an-array', // dropped: child is not an array
-                        'ok' => ['routes' => [['order' => 0, 'route' => $valid]]],
-                    ],
-                    'dynamic' => [
-                        '{id}' => ['placeholder' => 'not-a-placeholder', 'node' => []], // dropped
-                    ],
-                    'patterns' => [
-                        ['order' => 0, 'route' => $valid], // dropped: no pattern
-                        ['order' => 0, 'route' => 'x', 'pattern' => RoutePattern::compile('/p')], // dropped: no route
-                    ],
-                ],
-            ],
-            'dynamic' => null,
-        ]);
+        $rehydrated = RouteTrie::fromArray($thawed);
+        foreach ($this->equivalenceProbes() as [$method, $path]) {
+            static::assertSame(
+                $this->safeMatch($original, $method, $path),
+                $this->safeMatch($rehydrated, $method, $path),
+                sprintf('serialised round-trip diverged for %s %s', $method, $path),
+            );
+        }
+    }
 
-        // Every route entry at `/` was malformed → no match.
-        static::assertNull($rehydrated->match('GET', '/'));
-        static::assertNull($rehydrated->match('GET', '/p'));
-        static::assertNull($rehydrated->match('GET', '/42'));
-        // The malformed static child was dropped; the well-formed one survives.
-        static::assertSame('ok_route', $rehydrated->match('GET', '/ok')?->name);
+    public function testFromArrayRefusesAnArtifactWithoutRoot(): void
+    {
+        static::assertFalse(RouteTrie::isCompatible(['format' => RouteTrie::FORMAT, 'root' => 'not-a-node']));
+
+        $this->expectException(IncompatibleRouteTrieException::class);
+        $this->expectExceptionMessage('Route trie artifact (format 2) is not a format 2 artifact.');
+        RouteTrie::fromArray(['format' => RouteTrie::FORMAT]);
     }
 
     /**
@@ -545,14 +524,14 @@ final class RouteTrieTest extends TestCase
         static::assertTrue(RouteTrie::isCompatible($this->trie()->toArray()));
 
         $this->expectException(IncompatibleRouteTrieException::class);
-        $this->expectExceptionMessage('Route trie artifact format 1 is not the supported format 2.');
+        $this->expectExceptionMessage('Route trie artifact (format 1) is not a format 2 artifact.');
         RouteTrie::fromArray(['format' => 1]);
     }
 
     public function testFromArrayRefusesAnArtifactWithoutFormat(): void
     {
         $this->expectException(IncompatibleRouteTrieException::class);
-        $this->expectExceptionMessage('Route trie artifact format none is not');
+        $this->expectExceptionMessage('Route trie artifact (format none) is not');
         RouteTrie::fromArray(['routes' => []]);
     }
 

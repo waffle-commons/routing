@@ -15,6 +15,6 @@ final class IncompatibleRouteTrieException extends UnexpectedValueException
 {
     public static function forFormat(string $found, int $expected): self
     {
-        return new self(sprintf('Route trie artifact format %s is not the supported format %d.', $found, $expected));
+        return new self(sprintf('Route trie artifact (format %s) is not a format %d artifact.', $found, $expected));
     }
 }

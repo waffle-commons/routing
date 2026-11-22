@@ -14,9 +14,9 @@ use Waffle\Commons\Routing\Matching\RoutePattern;
  *
  * Keeping the tree as typed objects (rather than a nested `array<string, mixed>`)
  * lets the analyzer follow every traversal without `mixed` leaking into the
- * matcher. Nodes are written only by {@see RouteTrie::build()} and
- * {@see self::fromArray()}; a built trie is never written to again, so it is
- * safe to hold for the worker lifetime.
+ * matcher. Nodes are written only by {@see RouteTrie::build()}; a built trie
+ * is never written to again, so it is safe to hold for the worker lifetime. The
+ * AOT artifact serialises the nodes themselves ({@see RouteTrie::toArray()}).
  *
  * Every route is stored alongside its build-time `order`, the index it held in
  * the priority-sorted route list: resolution sorts the candidates by that order,
@@ -26,7 +26,7 @@ use Waffle\Commons\Routing\Matching\RoutePattern;
  */
 #[WorkerSafe(
     scope: 'boot-time',
-    reason: 'written only while RouteTrie::build() or fromArray() assembles the tree; a built trie is never written to again and is safe to hold for the worker lifetime',
+    reason: 'written only while RouteTrie::build() assembles the tree; a built trie is never written to again and is safe to hold for the worker lifetime',
 )]
 final class TrieNode
 {
@@ -54,9 +54,43 @@ final class TrieNode
     public array $patternRoutes = [];
 
     /**
+     * Indexes a route below this (root) node, tagged with its build-time order:
+     * literal segments become static children, segment-local placeholders dynamic
+     * children; the first segment the index cannot express (or a repeated
+     * placeholder name) leaves the route on that node with its compiled pattern.
+     */
+    public function add(MatchedRoute $route, int $order): void
+    {
+        $node = $this;
+        $names = [];
+        foreach (explode('/', $route->path) as $segment) {
+            if (!str_contains($segment, '{')) {
+                $node = $node->staticChild($segment);
+                continue;
+            }
+
+            $placeholder = SegmentPlaceholder::parse($segment);
+            if ($placeholder === null || in_array($placeholder->name, $names, true)) {
+                $node->patternRoutes[] = [
+                    'order' => $order,
+                    'route' => $route,
+                    'pattern' => RoutePattern::compile($route->path),
+                ];
+
+                return;
+            }
+
+            $names[] = $placeholder->name;
+            $node = $node->dynamicChild($segment, $placeholder);
+        }
+
+        $node->routes[] = ['order' => $order, 'route' => $route];
+    }
+
+    /**
      * Returns (creating if absent) the static child for a literal segment.
      */
-    public function staticChild(string $segment): self
+    private function staticChild(string $segment): self
     {
         return $this->static[$segment] ??= new self();
     }
@@ -64,120 +98,10 @@ final class TrieNode
     /**
      * Returns (creating if absent) the dynamic child for a placeholder segment.
      */
-    public function dynamicChild(string $segment, SegmentPlaceholder $placeholder): self
+    private function dynamicChild(string $segment, SegmentPlaceholder $placeholder): self
     {
         $this->dynamic[$segment] ??= ['placeholder' => $placeholder, 'node' => new self()];
 
         return $this->dynamic[$segment]['node'];
-    }
-
-    /**
-     * Flattens this node (recursively) to a plain nested array. Routes, patterns
-     * and placeholders stay objects so the AOT build step's `serialize()` + base64
-     * dump round-trips exactly (see `Waffle\Commons\Console\Command\RouteCompileCommand`).
-     *
-     * @return array{
-     *     routes: list<array{order: int, route: MatchedRoute}>,
-     *     static: array<string, array>,
-     *     dynamic: array<string, array{placeholder: SegmentPlaceholder, node: array}>,
-     *     patterns: list<array{order: int, route: MatchedRoute, pattern: RoutePattern}>
-     * }
-     */
-    public function toArray(): array
-    {
-        $static = [];
-        foreach ($this->static as $segment => $child) {
-            $static[(string) $segment] = $child->toArray();
-        }
-
-        $dynamic = [];
-        foreach ($this->dynamic as $segment => $edge) {
-            $dynamic[(string) $segment] = ['placeholder' => $edge['placeholder'], 'node' => $edge['node']->toArray()];
-        }
-
-        return [
-            'routes' => $this->routes,
-            'static' => $static,
-            'dynamic' => $dynamic,
-            'patterns' => $this->patternRoutes,
-        ];
-    }
-
-    /**
-     * Rehydrates a node (recursively) from its {@see self::toArray()} shape,
-     * defensively narrowing every field so a stale artifact cannot smuggle an
-     * unexpected type into the matcher.
-     */
-    public static function fromArray(array $data): self
-    {
-        $node = new self();
-        $routes = $data['routes'] ?? null;
-        $node->routes = is_array($routes) ? self::narrowRoutes($routes) : [];
-        $patterns = $data['patterns'] ?? null;
-        $node->patternRoutes = is_array($patterns) ? self::narrowPatternRoutes($patterns) : [];
-
-        $static = $data['static'] ?? null;
-        foreach (is_array($static) ? $static : [] as $segment => $child) {
-            if (!is_array($child)) {
-                continue;
-            }
-
-            // A numeric segment (`/v/2`) comes back as an int key: keep it.
-            $node->static[(string) $segment] = self::fromArray($child);
-        }
-
-        $dynamic = $data['dynamic'] ?? null;
-        foreach (is_array($dynamic) ? $dynamic : [] as $segment => $edge) {
-            $placeholder = is_array($edge) ? $edge['placeholder'] ?? null : null;
-            $child = is_array($edge) ? $edge['node'] ?? null : null;
-            if ($placeholder instanceof SegmentPlaceholder && is_array($child)) {
-                $node->dynamic[(string) $segment] = ['placeholder' => $placeholder, 'node' => self::fromArray($child)];
-            }
-        }
-
-        return $node;
-    }
-
-    /**
-     * Narrows a freshly-thawed value to `list<array{order: int, route: MatchedRoute}>`,
-     * dropping any entry that does not carry both a valid order and a {@see MatchedRoute}.
-     *
-     * @return list<array{order: int, route: MatchedRoute}>
-     */
-    private static function narrowRoutes(array $candidate): array
-    {
-        $routes = [];
-        foreach ($candidate as $entry) {
-            $order = is_array($entry) ? $entry['order'] ?? null : null;
-            $route = is_array($entry) ? $entry['route'] ?? null : null;
-            if (is_int($order) && $route instanceof MatchedRoute) {
-                $routes[] = ['order' => $order, 'route' => $route];
-            }
-        }
-
-        return $routes;
-    }
-
-    /**
-     * Narrows a freshly-thawed value to the pattern-route shape, dropping any entry
-     * that lacks a valid order, a {@see MatchedRoute} or a {@see RoutePattern}.
-     *
-     * @return list<array{order: int, route: MatchedRoute, pattern: RoutePattern}>
-     */
-    private static function narrowPatternRoutes(array $candidate): array
-    {
-        $routes = [];
-        foreach ($candidate as $entry) {
-            $pattern = is_array($entry) ? $entry['pattern'] ?? null : null;
-            if (!$pattern instanceof RoutePattern) {
-                continue;
-            }
-
-            foreach (self::narrowRoutes([$entry]) as $narrowed) {
-                $routes[] = ['order' => $narrowed['order'], 'route' => $narrowed['route'], 'pattern' => $pattern];
-            }
-        }
-
-        return $routes;
     }
 }

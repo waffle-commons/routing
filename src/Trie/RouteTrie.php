@@ -7,7 +7,6 @@ namespace Waffle\Commons\Routing\Trie;
 use Waffle\Commons\Contracts\Routing\Exception\MethodNotAllowedException;
 use Waffle\Commons\Contracts\Routing\MatchedRoute;
 use Waffle\Commons\Routing\Exception\IncompatibleRouteTrieException;
-use Waffle\Commons\Routing\Matching\RoutePattern;
 use Waffle\Commons\Routing\Matching\RouteSelector;
 
 /**
@@ -15,7 +14,7 @@ use Waffle\Commons\Routing\Matching\RouteSelector;
  *
  * The trie is an index over the routes, never a second definition of what a
  * route matches: it resolves every path exactly as the route's
- * {@see RoutePattern} (which the sequential matcher in
+ * {@see \Waffle\Commons\Routing\Matching\RoutePattern} (which the sequential matcher in
  * {@see \Waffle\Commons\Routing\Router} runs) and selects the method through the
  * same {@see RouteSelector}.
  *
@@ -37,8 +36,8 @@ use Waffle\Commons\Routing\Matching\RouteSelector;
  * and sorts them by that index, so the winner is the first route in priority
  * order, never a hardcoded "static beats dynamic".
  *
- * The tree is a pure value object: {@see self::toArray()} flattens it to a plain
- * nested array, stamped with {@see self::FORMAT}, that an AOT build step caches
+ * The tree is a pure value object: {@see self::toArray()} wraps it in an array
+ * stamped with {@see self::FORMAT}, that an AOT build step caches
  * via `serialize()` + base64 (see `Waffle\Commons\Console\Command\RouteCompileCommand`),
  * and {@see self::fromArray()} rehydrates it. Once built it is never mutated, so
  * it is safe to hold for the worker lifetime.
@@ -61,7 +60,7 @@ final class RouteTrie
     {
         $root = new TrieNode();
         foreach ($routes as $order => $route) {
-            self::insert($root, $route, $order);
+            $root->add($route, $order);
         }
 
         return new self($root);
@@ -72,35 +71,36 @@ final class RouteTrie
      */
     public static function isCompatible(array $data): bool
     {
-        return ($data['format'] ?? null) === self::FORMAT;
+        return ($data['format'] ?? null) === self::FORMAT && ($data['root'] ?? null) instanceof TrieNode;
     }
 
     /**
      * Rehydrates a trie from its {@see self::toArray()} representation.
      *
-     * @throws IncompatibleRouteTrieException when the artifact has another format
+     * @throws IncompatibleRouteTrieException when the array is not an artifact of the current format
      */
     public static function fromArray(array $data): self
     {
-        if (!self::isCompatible($data)) {
+        $root = $data['root'] ?? null;
+        if (!self::isCompatible($data) || !$root instanceof TrieNode) {
             $found = $data['format'] ?? null;
 
             throw IncompatibleRouteTrieException::forFormat(is_int($found) ? (string) $found : 'none', self::FORMAT);
         }
 
-        return new self(TrieNode::fromArray($data));
+        return new self($root);
     }
 
     /**
-     * Flattens the trie to a plain nested array (routes kept as
-     * {@see MatchedRoute} instances, each paired with its build-time order) that
-     * the AOT build step caches via `serialize()` + base64.
+     * The trie as the artifact the AOT build step caches via `serialize()` +
+     * base64: the format stamp and the root node (the nodes, routes, patterns and
+     * placeholders are plain objects that round-trip exactly).
      *
-     * @return array<string, int|array>
+     * @return array{format: int, root: TrieNode}
      */
     public function toArray(): array
     {
-        return ['format' => self::FORMAT] + $this->root->toArray();
+        return ['format' => self::FORMAT, 'root' => $this->root];
     }
 
     /**
@@ -116,35 +116,6 @@ final class RouteTrie
         usort($candidates, static fn(array $a, array $b): int => $a['order'] <=> $b['order']);
 
         return RouteSelector::select($method, array_column($candidates, 'route'));
-    }
-
-    private static function insert(TrieNode $root, MatchedRoute $route, int $order): void
-    {
-        $node = $root;
-        $names = [];
-        foreach (explode('/', $route->path) as $segment) {
-            if (!str_contains($segment, '{')) {
-                $node = $node->staticChild($segment);
-                continue;
-            }
-
-            $placeholder = SegmentPlaceholder::parse($segment);
-            if ($placeholder === null || in_array($placeholder->name, $names, true)) {
-                // Not indexable segment by segment: the compiled pattern decides.
-                $node->patternRoutes[] = [
-                    'order' => $order,
-                    'route' => $route,
-                    'pattern' => RoutePattern::compile($route->path),
-                ];
-
-                return;
-            }
-
-            $names[] = $placeholder->name;
-            $node = $node->dynamicChild($segment, $placeholder);
-        }
-
-        $node->routes[] = ['order' => $order, 'route' => $route];
     }
 
     /**
