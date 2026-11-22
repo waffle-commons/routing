@@ -24,12 +24,12 @@ final readonly class SegmentPlaceholder
      * One token of a constraint that provably never matches a `/`: a literal
      * letter, digit, `_` or `-`; `\d`, `\w` or an escaped `.`/`_`/`-`; a
      * non-negated class of those (ranges between letters or digits only); a
-     * quantifier; a group or an alternation.
+     * quantifier; a plain or non-capturing group; an alternation.
      */
     private const string SAFE_TOKEN =
         '/\G(?:[A-Za-z0-9_-]|\\\\[dw._-]'
             . '|\[(?!\^)-?(?:[A-Za-z0-9]-[A-Za-z0-9]|[A-Za-z0-9_.]|\\\\[dw._-])+-?\]'
-            . '|[+*?]|\{\d+(?:,\d*)?\}|\((?:\?:)?|\)|\|)/';
+            . '|[+*?]|\{\d+(?:,\d*)?\}|\((?:\?:|(?![?*]))|\)|\|)/';
 
     private function __construct(
         public string $name,

@@ -58,6 +58,18 @@ final class MatcherParityTest extends TestCase
             self::route('/years/2024', 'year', ['GET']),
             self::route('/neg/{n:[^x]+}', 'negated', ['GET']),
             self::route('/grp/{g:(a|b)c}', 'group', ['GET']),
+            self::route('/ncg/{g:(?:a|b)c}', 'non_capturing', ['GET']),
+            self::route('/pc/acc/{id:a(*ACCEPT)}/y', 'verb_accept', ['GET']),
+            self::route('/pc/fail/{id:a(*F)|\w+}', 'verb_fail', ['GET']),
+            self::route('/pc/skip/{id:a(*SKIP)(*F)|\w+}', 'verb_skip', ['GET']),
+            self::route('/pc/sub/{a:(b)}/{id:(?1)}', 'subroutine', ['GET']),
+            self::route('/pc/self/{id:(a)(?1)}', 'subroutine_self', ['GET']),
+            self::route('/pc/rel/{id:(a)(?-1)}', 'subroutine_relative', ['GET']),
+            self::route('/pc/fwd/{a:(?2)}/{b:.*}', 'subroutine_forward', ['GET']),
+            self::route('/pc/named/{a:(?<n>b)}/{id:(?&n)}', 'subroutine_named', ['GET']),
+            self::route('/pc/behind/{id:(?<=/)a}', 'lookbehind', ['GET']),
+            self::route('/pc/ahead/{id:a(?!/)}/z', 'lookahead', ['GET']),
+            self::route('/pc/cond/{a:(x)?}/{id:(?(2)y|z)}', 'conditional', ['GET']),
         ];
 
         if ($withCatchAll) {
@@ -149,6 +161,33 @@ final class MatcherParityTest extends TestCase
             ['GET',    '/neg/a/b'],
             ['GET',    '/grp/ac'],
             ['GET',    '/grp/bc'],
+            ['GET',    '/ncg/ac'],
+            ['GET',    '/ncg/cc'],
+            ['GET',    '/pc/acc/a'],
+            ['GET',    '/pc/acc/abc'],
+            ['GET',    '/pc/acc/a/y'],
+            ['GET',    '/pc/acc/azz/q'],
+            ['GET',    '/pc/acc/a/zz'],
+            ['GET',    '/pc/fail/a'],
+            ['GET',    '/pc/fail/ab'],
+            ['GET',    '/pc/skip/a'],
+            ['GET',    '/pc/skip/ab'],
+            ['GET',    '/pc/sub/b/b'],
+            ['GET',    '/pc/sub/b/c'],
+            ['GET',    '/pc/self/aa'],
+            ['GET',    '/pc/self/a'],
+            ['GET',    '/pc/rel/aa'],
+            ['GET',    '/pc/fwd/p/q/r'],
+            ['GET',    '/pc/fwd/p'],
+            ['GET',    '/pc/named/b/b'],
+            ['GET',    '/pc/behind/a'],
+            ['GET',    '/pc/ahead/a/z'],
+            ['GET',    '/pc/cond/x/y'],
+            ['GET',    '/pc/cond/x/z'],
+            ['GET',    '/pc/cond//z'],
+            ['GET',    '/pc/cond//y'],
+            ['HEAD',   '/pc/sub/b/b'],
+            ['POST',   '/pc/acc/a/y'],
             ['GET',    '/nope'],
             ['GET',    '/nope/deep/path'],
         ];
@@ -209,6 +248,37 @@ final class MatcherParityTest extends TestCase
         static::assertSame($this->encode('users_edit', ['id' => '42']), $this->viaTrie($trie, 'GET', '/users/42/edit'));
         static::assertSame($this->encode('assets', ['p' => '']), $this->viaTrie($trie, 'GET', '/assets/'));
         static::assertSame('405:GET,HEAD,OPTIONS,POST', $this->viaTrie($trie, 'PUT', '/users'));
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: bool}>
+     */
+    public static function constraintProvider(): iterable
+    {
+        yield 'digits' => ['\\d+', true];
+        yield 'group' => ['(a|b)c', true];
+        yield 'non-capturing group' => ['(?:a|b)c', true];
+        yield 'optional group' => ['(a)?b', true];
+        yield 'accept verb' => ['a(*ACCEPT)', false];
+        yield 'fail verb' => ['a(*F)|b', false];
+        yield 'skip verb' => ['a(*SKIP)b', false];
+        yield 'numbered subroutine' => ['(?1)', false];
+        yield 'relative subroutine' => ['(a)(?-1)', false];
+        yield 'forward subroutine' => ['(?+1)(a)', false];
+        yield 'recursion' => ['a(?R)?', false];
+        yield 'named subroutine' => ['(?&n)', false];
+        yield 'named group' => ['(?<n>a)', false];
+        yield 'lookahead' => ['a(?=b)', false];
+        yield 'negative lookahead' => ['a(?!b)', false];
+        yield 'lookbehind' => ['(?<=a)b', false];
+        yield 'conditional' => ['(?(1)a|b)', false];
+        yield 'inline flag' => ['(?i)ab', false];
+    }
+
+    #[DataProvider('constraintProvider')]
+    public function testConstraintsWithGroupsUseTheFullPattern(string $constraint, bool $indexed): void
+    {
+        static::assertSame($indexed, SegmentPlaceholder::parse('{id:' . $constraint . '}') !== null);
     }
 
     /**
