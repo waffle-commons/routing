@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace WaffleTests\Commons\Routing\Router;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use Waffle\Commons\Routing\Exception\DuplicateRouteException;
 use Waffle\Commons\Routing\RouteDiscoverer;
 use WaffleTests\Commons\Routing\AbstractTestCase as TestCase;
 use WaffleTests\Commons\Routing\Helper\Controller\TempController;
 use WaffleTests\Commons\Routing\Helper\MockContainer;
 
 #[CoversClass(RouteDiscoverer::class)]
+#[CoversClass(DuplicateRouteException::class)]
 final class RouteDiscovererTest extends TestCase
 {
     private ?string $tempDir = null;
@@ -64,14 +66,22 @@ final class RouteDiscovererTest extends TestCase
 
         static::assertNotEmpty($routes);
         // TempController has 5 routes.
-        // DuplicateRouteController has 1 route (after filtering).
         // NoRouteController has 0 routes.
         // AbstractUninstantiable has 0 routes.
         // PathConcatenationController has 3 routes.
         // ComplexParametersController has 2 routes.
         // TypedRootController has 1 route (the no-Route method is skipped).
         // CatchAllController has 1 route (sorted to the tail by priority: -1000).
-        // Total should be 13.
-        static::assertCount(13, $routes);
+        // Total should be 12.
+        static::assertCount(12, $routes);
+    }
+
+    public function testDiscoverRefusesTheSameRouteDeclaredByTwoControllers(): void
+    {
+        $discoverer = new RouteDiscoverer(directory: __DIR__ . '/../Helper/Conflict/Cross');
+
+        $this->expectException(DuplicateRouteException::class);
+        $this->expectExceptionMessage('declares GET /clash, already declared by');
+        $discoverer->discover(new MockContainer());
     }
 }

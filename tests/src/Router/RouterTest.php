@@ -61,7 +61,7 @@ final class RouterTest extends TestCase
         $this->router->boot(container: $this->container);
 
         static::assertNotEmpty($this->router->routes);
-        static::assertCount(13, $this->router->routes);
+        static::assertCount(12, $this->router->routes);
 
         $foundRoute = false;
         foreach ($this->router->routes as $route) {

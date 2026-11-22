@@ -6,6 +6,7 @@ namespace Waffle\Commons\Routing;
 
 use Waffle\Commons\Contracts\Container\ContainerInterface;
 use Waffle\Commons\Contracts\Routing\MatchedRoute;
+use Waffle\Commons\Routing\Exception\DuplicateRouteException;
 
 final readonly class RouteDiscoverer
 {
@@ -24,6 +25,8 @@ final readonly class RouteDiscoverer
 
     /**
      * @return list<MatchedRoute>
+     *
+     * @throws DuplicateRouteException when two controllers declare the same path and an overlapping method
      */
     public function discover(ContainerInterface $_container): array
     {
@@ -33,9 +36,9 @@ final readonly class RouteDiscoverer
 
         $routes = [];
         foreach ($this->files as $file) {
-            $discoveredRoutes = $this->parser->parse($file);
-            if ($discoveredRoutes !== []) {
-                $routes = array_merge($routes, $discoveredRoutes);
+            foreach ($this->parser->parse($file) as $route) {
+                $this->parser->assertUnique($route, $routes);
+                $routes[] = $route;
             }
         }
 

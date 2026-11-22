@@ -14,6 +14,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 
 ### Fixed
 - M-http-10.
+- M-http-14: route discovery throws `DuplicateRouteException`, naming both handlers, when two methods (of one controller or of two) declare the same path for an overlapping HTTP method; the second route used to be dropped silently.
 - M-http-19: `TrieNode` declares its boot-time worker-safety exception once, on the class, instead of on each field.
 
 ### Changed

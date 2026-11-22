@@ -6,15 +6,17 @@ namespace WaffleTests\Commons\Routing\Router;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use Waffle\Commons\Contracts\Routing\MatchedRoute;
+use Waffle\Commons\Routing\Exception\DuplicateRouteException;
 use Waffle\Commons\Routing\RouteParser;
 use WaffleTests\Commons\Routing\AbstractTestCase as TestCase;
+use WaffleTests\Commons\Routing\Helper\Conflict\DuplicateRouteController;
 use WaffleTests\Commons\Routing\Helper\Controller\AbstractUninstantiable;
 use WaffleTests\Commons\Routing\Helper\Controller\ComplexParametersController;
-use WaffleTests\Commons\Routing\Helper\Controller\DuplicateRouteController;
 use WaffleTests\Commons\Routing\Helper\Controller\NoRouteController;
 use WaffleTests\Commons\Routing\Helper\Controller\PathConcatenationController;
 
 #[CoversClass(RouteParser::class)]
+#[CoversClass(DuplicateRouteException::class)]
 final class RouteParserTest extends TestCase
 {
     public function testParseReturnsEmptyIfClassDoesNotExist(): void
@@ -35,18 +37,16 @@ final class RouteParserTest extends TestCase
         static::assertEmpty($routes);
     }
 
-    public function testParseIgnoresDuplicateRoutes(): void
+    public function testParseRefusesTwoRoutesWithTheSamePathAndMethod(): void
     {
         $parser = new RouteParser();
-        $routes = $parser->parse(DuplicateRouteController::class);
 
-        // Assert
-        // DuplicateRouteController has 2 methods pointing to '/duplicate',
-        // so only the first one should be registered.
-        static::assertCount(1, $routes, 'Duplicate routes should be filtered out.');
-        $first = $routes[0] ?? null;
-        static::assertInstanceOf(MatchedRoute::class, $first);
-        static::assertSame('default_first_method', $first->name);
+        $this->expectException(DuplicateRouteException::class);
+        $this->expectExceptionMessage(sprintf(
+            'Route conflict: %1$s::second() declares GET /duplicate-test/same-path, already declared by %1$s::first().',
+            DuplicateRouteController::class,
+        ));
+        $parser->parse(DuplicateRouteController::class);
     }
 
     public function testParseReturnsEmptyIfClassHasNoRouteAttribute(): void
