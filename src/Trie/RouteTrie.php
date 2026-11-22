@@ -67,28 +67,53 @@ final class RouteTrie
     }
 
     /**
-     * Whether an array is a {@see self::toArray()} artifact of the current format.
+     * Whether an array is a well-formed {@see self::toArray()} artifact of the
+     * current format.
      */
     public static function isCompatible(array $data): bool
     {
-        return ($data['format'] ?? null) === self::FORMAT && ($data['root'] ?? null) instanceof TrieNode;
+        try {
+            self::rootOf($data);
+        } catch (IncompatibleRouteTrieException) {
+            return false;
+        }
+
+        return true;
     }
 
     /**
      * Rehydrates a trie from its {@see self::toArray()} representation.
      *
-     * @throws IncompatibleRouteTrieException when the array is not an artifact of the current format
+     * @throws IncompatibleRouteTrieException when the array is not a well-formed artifact of the current format
      */
     public static function fromArray(array $data): self
     {
-        $root = $data['root'] ?? null;
-        if (!self::isCompatible($data) || !$root instanceof TrieNode) {
-            $found = $data['format'] ?? null;
+        return new self(self::rootOf($data));
+    }
 
+    /**
+     * The root of a well-formed artifact of the current format, every node checked.
+     *
+     * @throws IncompatibleRouteTrieException
+     */
+    private static function rootOf(array $data): TrieNode
+    {
+        $found = $data['format'] ?? null;
+        if ($found !== self::FORMAT) {
             throw IncompatibleRouteTrieException::forFormat(is_int($found) ? (string) $found : 'none', self::FORMAT);
         }
 
-        return new self($root);
+        $root = $data['root'] ?? null;
+        if (!$root instanceof TrieNode) {
+            throw IncompatibleRouteTrieException::malformed(self::FORMAT, 'its root is not a trie node');
+        }
+
+        $defect = TrieArtifact::defect($root);
+        if ($defect !== null) {
+            throw IncompatibleRouteTrieException::malformed(self::FORMAT, $defect);
+        }
+
+        return $root;
     }
 
     /**

@@ -510,7 +510,7 @@ final class RouteTrieTest extends TestCase
         static::assertFalse(RouteTrie::isCompatible(['format' => RouteTrie::FORMAT, 'root' => 'not-a-node']));
 
         $this->expectException(IncompatibleRouteTrieException::class);
-        $this->expectExceptionMessage('Route trie artifact (format 2) is not a format 2 artifact.');
+        $this->expectExceptionMessage('Route trie artifact (format 2) is malformed: its root is not a trie node.');
         RouteTrie::fromArray(['format' => RouteTrie::FORMAT]);
     }
 
@@ -524,14 +524,14 @@ final class RouteTrieTest extends TestCase
         static::assertTrue(RouteTrie::isCompatible($this->trie()->toArray()));
 
         $this->expectException(IncompatibleRouteTrieException::class);
-        $this->expectExceptionMessage('Route trie artifact (format 1) is not a format 2 artifact.');
+        $this->expectExceptionMessage('Route trie artifact has format 1; this build reads format 2.');
         RouteTrie::fromArray(['format' => 1]);
     }
 
     public function testFromArrayRefusesAnArtifactWithoutFormat(): void
     {
         $this->expectException(IncompatibleRouteTrieException::class);
-        $this->expectExceptionMessage('Route trie artifact (format none) is not');
+        $this->expectExceptionMessage('Route trie artifact has format none; this build reads format 2.');
         RouteTrie::fromArray(['routes' => []]);
     }
 

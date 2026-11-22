@@ -12,6 +12,7 @@ use Waffle\Commons\Contracts\Cache\CacheInterface;
 use Waffle\Commons\Contracts\Routing\MatchedRoute;
 use Waffle\Commons\Routing\Router;
 use Waffle\Commons\Routing\Trie\RouteTrie;
+use Waffle\Commons\Routing\Trie\TrieNode;
 use WaffleTests\Commons\Routing\AbstractTestCase as TestCase;
 use WaffleTests\Commons\Routing\Helper\Controller\CatchAllController;
 use WaffleTests\Commons\Routing\Helper\Controller\TempController;
@@ -115,6 +116,33 @@ final class RouterTrieIntegrationTest extends TestCase
         $router->boot(container: $this->container);
 
         static::assertInstanceOf(RouteTrie::class, $this->trieOf($router));
+        static::assertSame(['id' => '7'], $this->matchPath($router, 'GET', '/gadgets/7')?->params);
+    }
+
+    public function testBootRebuildsTheTrieFromAMalformedArtifact(): void
+    {
+        $routes = [
+            new MatchedRoute(
+                className: TempController::class,
+                method: 'show',
+                arguments: [],
+                path: '/gadgets/{id}',
+                name: 'gadgets_show',
+                methods: ['GET'],
+            ),
+        ];
+        $node = new TrieNode();
+        new \ReflectionProperty(TrieNode::class, 'routes')->setValue($node, ['x' => 'not-an-entry']);
+        $root = new TrieNode();
+        $root->static['gadgets'] = $node;
+
+        $cache = $this->makeStubCache(seed: [
+            'waffle.routes.trie' => ['format' => RouteTrie::FORMAT, 'root' => $root],
+            'waffle.routes.discovered' => $routes,
+        ]);
+        $router = new Router(directory: __DIR__ . '/NonExistentDirectory', cache: $cache);
+        $router->boot(container: $this->container);
+
         static::assertSame(['id' => '7'], $this->matchPath($router, 'GET', '/gadgets/7')?->params);
     }
 
