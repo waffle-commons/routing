@@ -11,13 +11,21 @@ use Psr\Http\Message\UriInterface;
 use Waffle\Commons\Contracts\Routing\Exception\MethodNotAllowedException;
 use Waffle\Commons\Contracts\Routing\Exception\MethodNotAllowedExceptionInterface;
 use Waffle\Commons\Contracts\Routing\MatchedRoute;
+use Waffle\Commons\Routing\Exception\IncompatibleRouteTrieException;
+use Waffle\Commons\Routing\Matching\RoutePattern;
+use Waffle\Commons\Routing\Matching\RouteSelector;
 use Waffle\Commons\Routing\Router;
 use Waffle\Commons\Routing\Trie\RouteTrie;
+use Waffle\Commons\Routing\Trie\SegmentPlaceholder;
 use Waffle\Commons\Routing\Trie\TrieNode;
 use WaffleTests\Commons\Routing\AbstractTestCase as TestCase;
 
 #[CoversClass(RouteTrie::class)]
 #[CoversClass(TrieNode::class)]
+#[CoversClass(RoutePattern::class)]
+#[CoversClass(RouteSelector::class)]
+#[CoversClass(SegmentPlaceholder::class)]
+#[CoversClass(IncompatibleRouteTrieException::class)]
 final class RouteTrieTest extends TestCase
 {
     /**
@@ -495,23 +503,57 @@ final class RouteTrieTest extends TestCase
         );
 
         $rehydrated = RouteTrie::fromArray([
-            'routes' => [
-                'not-an-array', // dropped: not an array entry
-                ['order' => 'nope', 'route' => $valid], // dropped: order is not an int
-                ['order' => 0, 'route' => 'not-a-route'], // dropped: route is not a MatchedRoute
-            ],
+            'format' => RouteTrie::FORMAT,
             'static' => [
-                'broken' => 'not-an-array', // dropped: child is not an array
-                'ok' => ['routes' => [['order' => 0, 'route' => $valid]]],
+                '' => [
+                    'routes' => [
+                        'not-an-array', // dropped: not an array entry
+                        ['order' => 'nope', 'route' => $valid], // dropped: order is not an int
+                        ['order' => 0, 'route' => 'not-a-route'], // dropped: route is not a MatchedRoute
+                    ],
+                    'static' => [
+                        'broken' => 'not-an-array', // dropped: child is not an array
+                        'ok' => ['routes' => [['order' => 0, 'route' => $valid]]],
+                    ],
+                    'dynamic' => [
+                        '{id}' => ['placeholder' => 'not-a-placeholder', 'node' => []], // dropped
+                    ],
+                    'patterns' => [
+                        ['order' => 0, 'route' => $valid], // dropped: no pattern
+                        ['order' => 0, 'route' => 'x', 'pattern' => RoutePattern::compile('/p')], // dropped: no route
+                    ],
+                ],
             ],
             'dynamic' => null,
-            'catchall' => null,
         ]);
 
-        // Every root route entry was malformed → no root match.
+        // Every route entry at `/` was malformed → no match.
         static::assertNull($rehydrated->match('GET', '/'));
+        static::assertNull($rehydrated->match('GET', '/p'));
+        static::assertNull($rehydrated->match('GET', '/42'));
         // The malformed static child was dropped; the well-formed one survives.
         static::assertSame('ok_route', $rehydrated->match('GET', '/ok')?->name);
+    }
+
+    /**
+     * An artifact written in another trie layout (an older build) is refused, never
+     * read as an empty or partial tree.
+     */
+    public function testFromArrayRefusesAnotherFormat(): void
+    {
+        static::assertFalse(RouteTrie::isCompatible(['routes' => [], 'dynamic' => null, 'catchall' => null]));
+        static::assertTrue(RouteTrie::isCompatible($this->trie()->toArray()));
+
+        $this->expectException(IncompatibleRouteTrieException::class);
+        $this->expectExceptionMessage('Route trie artifact format 1 is not the supported format 2.');
+        RouteTrie::fromArray(['format' => 1]);
+    }
+
+    public function testFromArrayRefusesAnArtifactWithoutFormat(): void
+    {
+        $this->expectException(IncompatibleRouteTrieException::class);
+        $this->expectExceptionMessage('Route trie artifact format none is not');
+        RouteTrie::fromArray(['routes' => []]);
     }
 
     /**

@@ -24,6 +24,7 @@ use WaffleTests\Commons\Routing\Helper\MockContainer;
  * (proven exhaustively in {@see \WaffleTests\Commons\Routing\Trie\RouteTrieTest}).
  */
 #[CoversClass(Router::class)]
+#[CoversClass(RouteTrie::class)]
 final class RouterTrieIntegrationTest extends TestCase
 {
     private MockContainer $container;
@@ -90,6 +91,31 @@ final class RouterTrieIntegrationTest extends TestCase
 
         static::assertInstanceOf(RouteTrie::class, $this->trieOf($router));
         static::assertSame('gadgets_list', $this->matchPath($router, 'GET', '/gadgets')?->name);
+    }
+
+    public function testBootIgnoresATrieArtifactOfAnotherFormat(): void
+    {
+        $routes = [
+            new MatchedRoute(
+                className: TempController::class,
+                method: 'show',
+                arguments: [],
+                path: '/gadgets/{id}',
+                name: 'gadgets_show',
+                methods: ['GET'],
+            ),
+        ];
+        // A pre-format artifact (older build) next to a valid route list: the
+        // artifact is ignored and the trie is rebuilt from the routes.
+        $cache = $this->makeStubCache(seed: [
+            'waffle.routes.trie' => ['routes' => [], 'static' => [], 'dynamic' => null, 'catchall' => null],
+            'waffle.routes.discovered' => $routes,
+        ]);
+        $router = new Router(directory: __DIR__ . '/NonExistentDirectory', cache: $cache);
+        $router->boot(container: $this->container);
+
+        static::assertInstanceOf(RouteTrie::class, $this->trieOf($router));
+        static::assertSame(['id' => '7'], $this->matchPath($router, 'GET', '/gadgets/7')?->params);
     }
 
     public function testRoutesSeededDirectlyUseSequentialFallback(): void

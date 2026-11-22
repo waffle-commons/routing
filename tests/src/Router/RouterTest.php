@@ -13,6 +13,8 @@ use Waffle\Commons\Contracts\Cache\CacheInterface;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
 use Waffle\Commons\Contracts\Routing\MatchedRoute;
 use Waffle\Commons\Contracts\Security\SecurityInterface;
+use Waffle\Commons\Routing\Matching\RoutePattern;
+use Waffle\Commons\Routing\Matching\RouteSelector;
 use Waffle\Commons\Routing\Router;
 use WaffleTests\Commons\Routing\AbstractTestCase as TestCase;
 use WaffleTests\Commons\Routing\Helper\Controller\CatchAllController;
@@ -20,6 +22,8 @@ use WaffleTests\Commons\Routing\Helper\Controller\TempController;
 use WaffleTests\Commons\Routing\Helper\MockContainer;
 
 #[CoversClass(Router::class)]
+#[CoversClass(RoutePattern::class)]
+#[CoversClass(RouteSelector::class)]
 final class RouterTest extends TestCase
 {
     private Router $router;
