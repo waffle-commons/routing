@@ -101,4 +101,15 @@ final class RouteDiscovererTest extends TestCase
         $this->expectExceptionMessage('declares GET /clash, already declared by');
         $discoverer->discover(new MockContainer());
     }
+
+    public function testDiscoverContainerParameterIsDeprecated(): void
+    {
+        $doc = new \ReflectionMethod(RouteDiscoverer::class, 'discover')->getDocComment();
+
+        static::assertIsString($doc);
+        static::assertMatchesRegularExpression(
+            '/@param ContainerInterface \$_container not used; the parameter is deprecated\s+\*\s+since 0\.1\.0-beta8, removed in 1\.0\.0-RC1/',
+            $doc,
+        );
+    }
 }

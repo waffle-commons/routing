@@ -24,6 +24,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 ### Deprecated
 - M-http-13: `Router::$directory` and `Router::$files`, read by nothing; removed in 1.0.0-RC1.
 - M-http-16: `RequestTrait::getPathUri()` (the trait's only method), used by nothing; removed in 1.0.0-RC1.
+- M-http-16: the `$_container` parameter of `RouteDiscoverer::discover()`, not used; removed in 1.0.0-RC1.
 
 ### Changed
 - CI: TruffleHog v3.100.0 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.
