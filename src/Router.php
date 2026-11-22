@@ -26,16 +26,14 @@ final class Router implements RouterInterface
 
     private const string TRIE_CACHE_KEY = 'waffle.routes.trie';
 
-    private(set) string|false $directory {
-        set => $this->directory = $value;
-    }
-
     /**
+     * Always false: discovery keeps its own file list. Read by nothing.
+     *
      * @var array<array-key, string>|false
+     *
+     * @deprecated since 0.1.0-beta8, removed in 1.0.0-RC1.
      */
-    private(set) array|false $files {
-        set => $this->files = $value;
-    }
+    private(set) array|false $files = false;
 
     /**
      * @var list<MatchedRoute>
@@ -71,12 +69,16 @@ final class Router implements RouterInterface
     private array $compiledPatterns = [];
 
     public function __construct(
-        string|false $directory,
+        /**
+         * The controller directory the router was built with. Read by nothing.
+         *
+         * @deprecated since 0.1.0-beta8, removed in 1.0.0-RC1.
+         */
+        private(set) string|false $directory,
         private readonly ?CacheInterface $cache = null,
         private readonly TracerInterface $tracer = new NullTracer(),
     ) {
         $this->routes = [];
-        $this->files = false;
 
         $this->discoverer = new RouteDiscoverer(directory: $directory);
     }

@@ -15,7 +15,11 @@ Released in lockstep with the Waffle Commons umbrella tag.
 ### Fixed
 - M-http-10.
 - M-http-14: route discovery throws `DuplicateRouteException`, naming both handlers, when two methods (of one controller or of two) declare the same path for an overlapping HTTP method; the second route used to be dropped silently.
+- M-http-13: `Router::$directory` is now set by the constructor (reading it threw) and, with `Router::$files`, loses its pass-through hook.
 - M-http-19: `TrieNode` declares its boot-time worker-safety exception once, on the class, instead of on each field.
+
+### Deprecated
+- M-http-13: `Router::$directory` and `Router::$files`, read by nothing; removed in 1.0.0-RC1.
 
 ### Changed
 - CI: TruffleHog v3.100.0 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.

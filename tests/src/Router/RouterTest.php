@@ -194,6 +194,24 @@ final class RouterTest extends TestCase
         static::assertContainsOnlyInstancesOf(MatchedRoute::class, $router->routes);
     }
 
+    /**
+     * The deprecated `directory` and `files` properties are initialised and carry
+     * no pass-through hook: reading `directory` used to throw because the
+     * constructor never set it.
+     */
+    public function testDeprecatedDiscoveryPropertiesAreInitialisedPlainProperties(): void
+    {
+        $router = new Router(directory: '/srv/app/Controller');
+
+        $directory = new \ReflectionProperty(Router::class, 'directory');
+        $files = new \ReflectionProperty(Router::class, 'files');
+
+        static::assertSame('/srv/app/Controller', $directory->getValue($router));
+        static::assertFalse($files->getValue($router));
+        static::assertFalse($directory->hasHooks());
+        static::assertFalse($files->hasHooks());
+    }
+
     public function testRouterHandlesNonExistentDirectoryGracefully(): void
     {
         $badRouter = new Router(directory: __DIR__ . '/NonExistentDirectory');
