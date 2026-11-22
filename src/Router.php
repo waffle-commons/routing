@@ -104,10 +104,11 @@ final class Router implements RouterInterface
                 }
 
                 $cachedRoutes = $this->cache->get(self::CACHE_KEY);
-                if (is_array($cachedRoutes) && $this->isMatchedRouteList($cachedRoutes)) {
+                $hydrated = is_array($cachedRoutes) ? RouteTableCodec::decode($cachedRoutes) : null;
+                if ($hydrated !== null) {
                     // The cached payload is already sorted by priority at write time —
                     // hydrate it verbatim instead of paying for a redundant sort.
-                    $this->routes = $cachedRoutes;
+                    $this->routes = $hydrated;
                     // No prebuilt trie artifact (routes cached by an older build): build
                     // it from the hydrated list so matching stays O(depth).
                     $this->trie ??= RouteTrie::build($this->routes);
@@ -143,7 +144,9 @@ final class Router implements RouterInterface
     private function storeRoutes(): void
     {
         try {
-            $this->cache?->set(self::CACHE_KEY, $this->routes);
+            // Plain arrays, not objects: a JSON-backed adapter hands back arrays, which
+            // RouteTableCodec rebuilds, so the cache hits whatever the adapter.
+            $this->cache?->set(self::CACHE_KEY, RouteTableCodec::encode($this->routes));
         } catch (CacheBackendUnavailableExceptionInterface) {
             return;
         }
@@ -226,23 +229,5 @@ final class Router implements RouterInterface
     public function getRoutes(): array
     {
         return $this->routes;
-    }
-
-    /**
-     * Narrows a freshly-thawed cache payload to the strict `list<MatchedRoute>` shape
-     * the property requires. Stale or hand-rolled cache entries (e.g., legacy arrays
-     * surviving a deploy) are rejected so the router re-discovers from source.
-     *
-     * @param array<array-key, mixed> $candidate
-     * @phpstan-assert-if-true list<MatchedRoute> $candidate
-     */
-    private function isMatchedRouteList(array $candidate): bool
-    {
-        foreach ($candidate as $entry) {
-            if (!$entry instanceof MatchedRoute) {
-                return false;
-            }
-        }
-        return true;
     }
 }

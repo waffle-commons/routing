@@ -16,12 +16,14 @@ use Waffle\Commons\Contracts\Security\SecurityInterface;
 use Waffle\Commons\Routing\Matching\RoutePattern;
 use Waffle\Commons\Routing\Matching\RouteSelector;
 use Waffle\Commons\Routing\Router;
+use Waffle\Commons\Routing\RouteTableCodec;
 use WaffleTests\Commons\Routing\AbstractTestCase as TestCase;
 use WaffleTests\Commons\Routing\Helper\Controller\CatchAllController;
 use WaffleTests\Commons\Routing\Helper\Controller\TempController;
 use WaffleTests\Commons\Routing\Helper\MockContainer;
 
 #[CoversClass(Router::class)]
+#[CoversClass(RouteTableCodec::class)]
 #[CoversClass(RoutePattern::class)]
 #[CoversClass(RouteSelector::class)]
 final class RouterTest extends TestCase
@@ -164,7 +166,8 @@ final class RouterTest extends TestCase
         static::assertNotEmpty($router->routes);
         // Boot must have written the discovered table through the PSR-16 set() path.
         static::assertTrue($cache->has('waffle.routes.discovered'));
-        static::assertSame($router->routes, $cache->get('waffle.routes.discovered'));
+        // Written as plain arrays so a JSON-backed adapter round-trips it too.
+        static::assertSame(RouteTableCodec::encode($router->routes), $cache->get('waffle.routes.discovered'));
     }
 
     public function testBootHydratesFromCacheAndSkipsDiscovery(): void
