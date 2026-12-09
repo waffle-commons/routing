@@ -7,10 +7,14 @@ namespace Waffle\Commons\Routing\Trait;
 trait RequestTrait
 {
     /**
-     * @return string[]
+     * Splits a URI path on `/` (a URI separator, whatever the host OS).
+     *
+     * @return list<string>
+     *
+     * @deprecated since 0.1.0-beta8, removed in 1.0.0-RC1: used by nothing.
      */
     public function getPathUri(string $path): array
     {
-        return explode(separator: DIRECTORY_SEPARATOR, string: $path);
+        return explode(separator: '/', string: $path);
     }
 }

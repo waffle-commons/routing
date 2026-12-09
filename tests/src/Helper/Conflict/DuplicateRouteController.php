@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace WaffleTests\Commons\Routing\Helper\Controller;
+namespace WaffleTests\Commons\Routing\Helper\Conflict;
 
 use Waffle\Commons\Contracts\Routing\Attribute\Route;
 

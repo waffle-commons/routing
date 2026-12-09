@@ -9,6 +9,7 @@ use ReflectionMethod;
 use ReflectionNamedType;
 use Waffle\Commons\Contracts\Routing\Attribute\Route;
 use Waffle\Commons\Contracts\Routing\MatchedRoute;
+use Waffle\Commons\Routing\Exception\DuplicateRouteException;
 
 final readonly class RouteParser
 {
@@ -52,16 +53,14 @@ final readonly class RouteParser
     }
 
     /**
-     * @param class-string       $file
-     * @param list<MatchedRoute> $routes
-     */
-    /**
      * Creates a matching route from the reflection of a controller method.
      *
      * @param class-string $file
      * @param Route $classRoute
      * @param ReflectionMethod $method
      * @param list<MatchedRoute> $routes
+     *
+     * @throws DuplicateRouteException when an earlier method declares the same path and an overlapping method
      */
     private function createRoute(
         string $file,
@@ -95,18 +94,13 @@ final readonly class RouteParser
         // duplicates so the matching hot path and the Allow header operate on clean data.
         $methods = array_values(array_unique(array_map('strtoupper', $route->methods)));
 
-        // Validate duplicates, taking into account overloaded HTTP methods
-        if ($this->isRouteRegistered($path, $methods, $routes)) {
-            return null;
-        }
-
         // Method-level priority always wins. The class-level value is the default for
         // methods that don't override it (consistent with how `path` concatenation
         // already inherits from the class-level Route). Defaults to 0 when neither
         // declares it explicitly.
         $priority = $route->priority !== 0 ? $route->priority : $classRoute->priority;
 
-        return new MatchedRoute(
+        $created = new MatchedRoute(
             className: $file,
             method: $method->getName(),
             arguments: $this->extractParameters($method),
@@ -115,6 +109,9 @@ final readonly class RouteParser
             priority: $priority,
             methods: $methods,
         );
+        $this->assertUnique($created, $routes);
+
+        return $created;
     }
 
     /**
@@ -135,31 +132,29 @@ final readonly class RouteParser
     }
 
     /**
-     * Checks if a route with the same path and overlapping HTTP methods is already registered.
+     * Refuses a route whose path is already registered for an overlapping set of
+     * HTTP methods (a route with no methods accepts all of them): the later one
+     * could never be reached.
      *
-     * @param string $path The route path.
-     * @param array<string> $methods HTTP methods of the route currently being parsed.
-     * @param list<MatchedRoute> $routes List of already registered routes.
+     * @param list<MatchedRoute> $registered
+     *
+     * @throws DuplicateRouteException
      */
-    private function isRouteRegistered(string $path, array $methods, array $routes): bool
+    public function assertUnique(MatchedRoute $route, array $registered): void
     {
-        foreach ($routes as $route) {
-            if ($route->path !== $path) {
+        $methods = array_map('strtoupper', $route->methods);
+        foreach ($registered as $existing) {
+            if ($existing->path !== $route->path) {
                 continue;
             }
 
-            // If either accepts all methods (empty array), it is a duplicate conflict
-            if ($route->methods === [] || $methods === []) {
-                return true;
-            }
-
-            // If there is an intersection between allowed methods, it is a duplicate
-            $intersect = array_intersect(array_map('strtoupper', $route->methods), array_map('strtoupper', $methods));
-
-            if ($intersect !== []) {
-                return true;
+            if (
+                $existing->methods === []
+                || $methods === []
+                || array_intersect(array_map('strtoupper', $existing->methods), $methods) !== []
+            ) {
+                throw DuplicateRouteException::between($existing, $route);
             }
         }
-        return false;
     }
 }

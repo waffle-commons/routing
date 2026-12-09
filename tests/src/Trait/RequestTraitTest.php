@@ -29,6 +29,7 @@ final class RequestTraitTest extends TestCase
     #[DataProvider('pathUriProvider')]
     public function testGetPathUri(string $path, array $expected): void
     {
-        static::assertSame($expected, $this->getPathUri($path));
+        // Called through reflection: the method is deprecated, the test only pins it until RC1 removes it.
+        static::assertSame($expected, new \ReflectionMethod($this, 'getPathUri')->invoke($this, $path));
     }
 }

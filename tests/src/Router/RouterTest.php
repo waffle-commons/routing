@@ -5,21 +5,29 @@ declare(strict_types=1);
 namespace WaffleTests\Commons\Routing\Router;
 
 use DateInterval;
+use IgorPhp\IgorBundle\Attribute\WorkerSafe;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UriInterface;
+use ReflectionProperty;
 use Waffle\Commons\Contracts\Cache\CacheInterface;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
 use Waffle\Commons\Contracts\Routing\MatchedRoute;
 use Waffle\Commons\Contracts\Security\SecurityInterface;
+use Waffle\Commons\Routing\Matching\RoutePattern;
+use Waffle\Commons\Routing\Matching\RouteSelector;
 use Waffle\Commons\Routing\Router;
+use Waffle\Commons\Routing\RouteTableCodec;
 use WaffleTests\Commons\Routing\AbstractTestCase as TestCase;
 use WaffleTests\Commons\Routing\Helper\Controller\CatchAllController;
 use WaffleTests\Commons\Routing\Helper\Controller\TempController;
 use WaffleTests\Commons\Routing\Helper\MockContainer;
 
 #[CoversClass(Router::class)]
+#[CoversClass(RouteTableCodec::class)]
+#[CoversClass(RoutePattern::class)]
+#[CoversClass(RouteSelector::class)]
 final class RouterTest extends TestCase
 {
     private Router $router;
@@ -57,7 +65,7 @@ final class RouterTest extends TestCase
         $this->router->boot(container: $this->container);
 
         static::assertNotEmpty($this->router->routes);
-        static::assertCount(13, $this->router->routes);
+        static::assertCount(12, $this->router->routes);
 
         $foundRoute = false;
         foreach ($this->router->routes as $route) {
@@ -160,7 +168,8 @@ final class RouterTest extends TestCase
         static::assertNotEmpty($router->routes);
         // Boot must have written the discovered table through the PSR-16 set() path.
         static::assertTrue($cache->has('waffle.routes.discovered'));
-        static::assertSame($router->routes, $cache->get('waffle.routes.discovered'));
+        // Written as plain arrays so a JSON-backed adapter round-trips it too.
+        static::assertSame(RouteTableCodec::encode($router->routes), $cache->get('waffle.routes.discovered'));
     }
 
     public function testBootHydratesFromCacheAndSkipsDiscovery(): void
@@ -188,6 +197,34 @@ final class RouterTest extends TestCase
 
         static::assertNotEmpty($router->routes);
         static::assertContainsOnlyInstancesOf(MatchedRoute::class, $router->routes);
+    }
+
+    /**
+     * The deprecated `directory` and `files` properties are initialised and carry
+     * no pass-through hook: reading `directory` used to throw because the
+     * constructor never set it.
+     */
+    public function testDeprecatedDiscoveryPropertiesAreInitialisedPlainProperties(): void
+    {
+        $router = new Router(directory: '/srv/app/Controller');
+
+        $directory = new \ReflectionProperty(Router::class, 'directory');
+        $files = new \ReflectionProperty(Router::class, 'files');
+
+        static::assertSame('/srv/app/Controller', $directory->getValue($router));
+        static::assertFalse($files->getValue($router));
+        static::assertFalse($directory->hasHooks());
+        static::assertFalse($files->hasHooks());
+    }
+
+    public function testRouteTableIsAPlainPublicList(): void
+    {
+        $routes = new \ReflectionProperty(Router::class, 'routes');
+
+        static::assertTrue($routes->isPublic());
+        static::assertSame('array', (string) $routes->getType());
+        static::assertFalse($routes->hasHooks());
+        static::assertSame([], $routes->getValue(new Router(directory: false)));
     }
 
     public function testRouterHandlesNonExistentDirectoryGracefully(): void
@@ -676,5 +713,14 @@ final class RouterTest extends TestCase
         $request->method('getMethod')->willReturn($method);
 
         return $this->router->matchRequest($request);
+    }
+
+    public function testTheDeprecatedPropertiesPassTheComplianceScanSoAContainerMayShareTheRouter(): void
+    {
+        // A container locks on every boot (D-076), and its dev-mode compliance scan (DIAG-02)
+        // refuses a shared service's mutable property: the constructor sets the directory once,
+        // and nothing writes the file list, always false.
+        static::assertTrue(new ReflectionProperty(Router::class, 'directory')->isReadOnly());
+        static::assertCount(1, new ReflectionProperty(Router::class, 'files')->getAttributes(WorkerSafe::class));
     }
 }
