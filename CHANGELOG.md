@@ -24,11 +24,13 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - M-http-19: `TrieNode` declares its boot-time worker-safety exception once, on the class, instead of on each field.
 
 ### Deprecated
+- `Attribute\Argument`: `#[Route]` no longer takes `arguments:` (D-134), its only use; a route's values come from its path and the action's parameters. Removed in 1.0.0-RC1.
 - M-http-13: `Router::$directory` and `Router::$files`, read by nothing; removed in 1.0.0-RC1.
 - M-http-16: `RequestTrait::getPathUri()` (the trait's only method), used by nothing; removed in 1.0.0-RC1.
 - M-http-16: the `$_container` parameter of `RouteDiscoverer::discover()`, not used; removed in 1.0.0-RC1.
 
 ### Changed
+- **The 0.1.0-beta8 routing contracts (FRZ-01).** The route cache keeps `MatchedRoute::$arguments` as the parameter-name to type-name map the contract now types (`array<string, string>`): `RouteTableCodec` writes string pairs only, and refuses a cached entry holding anything else, so the router discovers its routes again (D-137). `DuplicateRouteException` and `IncompatibleRouteTrieException` implement contracts' root `WaffleExceptionInterface` (FRZ-03).
 - CI: TruffleHog v3.100.1 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.
 - Development dependencies: PHPUnit 12.5.45, psalm 6.21.4, igor-php `^0.11.0` and mago `^1.61`. `phpunit.xml` drops `cacheResult`, the PHPUnit 12.5 default.
 - `igor.json`: `Psr\` is back among the safe namespaces, which igor's own defaults include.

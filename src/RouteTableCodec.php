@@ -16,7 +16,7 @@ final readonly class RouteTableCodec
 {
     /**
      * @param list<MatchedRoute> $routes
-     * @return list<array{className: string, method: string, arguments: array<string, string|int|float|bool|null>, path: string, name: string, priority: int, methods: list<string>}>
+     * @return list<array{className: string, method: string, arguments: array<string, string>, path: string, name: string, priority: int, methods: list<string>}>
      */
     public static function encode(array $routes): array
     {
@@ -88,10 +88,17 @@ final readonly class RouteTableCodec
             return null;
         }
 
+        // A cached argument that is not a name-to-type string pair: refuse the entry, so the router discovers its
+        // routes again instead of handing MatchedRoute a wider table (D-137).
+        $strings = self::scalarArguments($arguments);
+        if (count($strings) !== count($arguments)) {
+            return null;
+        }
+
         return new MatchedRoute(
             className: $className,
             method: $method,
-            arguments: $arguments,
+            arguments: $strings,
             path: $path,
             name: $name,
             priority: $priority,
@@ -124,22 +131,22 @@ final readonly class RouteTableCodec
     }
 
     /**
-     * The discovery-time argument table (parameter name to type name) is already
-     * scalar; anything else is dropped so the entry stays JSON-safe.
+     * The discovery-time argument table maps a parameter name to its type name (D-137): any other entry is
+     * dropped, so the cached table holds strings only.
      *
-     * @return array<string, string|int|float|bool|null>
+     * @return array<string, string>
      */
     private static function scalarArguments(array $arguments): array
     {
-        $scalar = [];
+        $strings = [];
         foreach ($arguments as $key => $value) {
-            if (!is_string($value) && !is_int($value) && !is_float($value) && !is_bool($value) && $value !== null) {
+            if (!is_string($key) || !is_string($value)) {
                 continue;
             }
 
-            $scalar[(string) $key] = $value;
+            $strings[$key] = $value;
         }
 
-        return $scalar;
+        return $strings;
     }
 }

@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace Waffle\Commons\Routing\Exception;
 
 use UnexpectedValueException;
+use Waffle\Commons\Contracts\Exception\WaffleExceptionInterface;
 
 /**
  * A cached route-trie artifact was written in another format than the one this
  * routing build reads, or one of its nodes is malformed: rebuild it
  * (`route:compile`) or let the router rebuild the trie from the route list.
  */
-final class IncompatibleRouteTrieException extends UnexpectedValueException
+final class IncompatibleRouteTrieException extends UnexpectedValueException implements WaffleExceptionInterface
 {
     public static function forFormat(string $found, int $expected): self
     {

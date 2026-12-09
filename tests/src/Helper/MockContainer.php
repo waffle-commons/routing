@@ -15,18 +15,21 @@ class MockContainer implements ContainerInterface, PsrContainerInterface
     private array $building = [];
 
     #[\Override]
-    public function get(string $id): mixed
+    public function get(string $id): object
     {
-        if (!$this->has($id)) {
-            // Try to autoload if class exists but not explicitly set
-            if (class_exists($id)) {
-                return $this->resolve($id);
-            }
+        // An id it does not hold still resolves when it names a class (autowiring).
+        if (!$this->has($id) && !class_exists($id)) {
             throw new class("Service or class \"{$id}\" not found.") extends \Exception implements
                 NotFoundExceptionInterface {};
         }
 
-        return $this->resolve($id);
+        $instance = $this->resolve($id);
+        if (!is_object($instance)) {
+            throw new class("Entry \"{$id}\" is not an object.") extends \Exception implements
+                ContainerExceptionInterface {};
+        }
+
+        return $instance;
     }
 
     private function resolve(string $id)
@@ -113,7 +116,7 @@ class MockContainer implements ContainerInterface, PsrContainerInterface
     }
 
     #[\Override]
-    public function set(string $id, object|callable|string $concrete): void
+    public function set(string $id, object|string $concrete): void
     {
         $this->services[$id] = $concrete;
     }

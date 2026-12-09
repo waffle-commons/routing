@@ -46,6 +46,11 @@ final class RouterJsonCacheTest extends TestCase
         static::assertNull(RouteTableCodec::decode([['path' => '0'] + $valid]));
         static::assertNull(RouteTableCodec::decode([['name' => ''] + $valid]));
         static::assertNull(RouteTableCodec::decode([['arguments' => 'x'] + $valid]));
+        // D-137: a cached argument table maps a parameter name to its type name, strings only.
+        static::assertNull(RouteTableCodec::decode([['arguments' => ['id' => 42]] + $valid]));
+        static::assertNull(RouteTableCodec::decode([['arguments' => ['int']] + $valid]));
+        $typed = RouteTableCodec::decode([['arguments' => ['id' => 'int']] + $valid]);
+        static::assertSame(['id' => 'int'], $typed[0]->arguments ?? null);
         static::assertNull(RouteTableCodec::decode([['priority' => 'high'] + $valid]));
         static::assertNull(RouteTableCodec::decode([['methods' => [1]] + $valid]));
         static::assertNull(RouteTableCodec::decode([['methods' => 'GET'] + $valid]));
