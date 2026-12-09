@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace WaffleTests\Commons\Routing\Router;
 
 use DateInterval;
+use IgorPhp\IgorBundle\Attribute\WorkerSafe;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UriInterface;
+use ReflectionProperty;
 use Waffle\Commons\Contracts\Cache\CacheInterface;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
 use Waffle\Commons\Contracts\Routing\MatchedRoute;
@@ -711,5 +713,14 @@ final class RouterTest extends TestCase
         $request->method('getMethod')->willReturn($method);
 
         return $this->router->matchRequest($request);
+    }
+
+    public function testTheDeprecatedPropertiesPassTheComplianceScanSoAContainerMayShareTheRouter(): void
+    {
+        // A container locks on every boot (D-076), and its dev-mode compliance scan (DIAG-02)
+        // refuses a shared service's mutable property: the constructor sets the directory once,
+        // and nothing writes the file list, always false.
+        static::assertTrue(new ReflectionProperty(Router::class, 'directory')->isReadOnly());
+        static::assertCount(1, new ReflectionProperty(Router::class, 'files')->getAttributes(WorkerSafe::class));
     }
 }

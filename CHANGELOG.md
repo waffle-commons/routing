@@ -14,6 +14,9 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - S-A03-04 (LOW, routing).
 
 ### Fixed
+- `Router::$directory`, deprecated, is `readonly`, and `Router::$files`, deprecated and always `false`,
+  carries `#[WorkerSafe]`: a container's dev-mode compliance scan (DIAG-02, live on every boot since
+  D-076) refused a router registered as a shared instance.
 - M-http-10.
 - M-http-08: the routing classes drop under Mago's kan-defect threshold (Router was 2.65, RouteTrie 2.44): matching, the 405 and the Allow set live in one place, the trie artifact serialises its nodes instead of re-narrowing a nested array, and `mago.toml` now enables `kan-defect` so the score cannot climb back.
 - M-http-08 (artifact checks): `RouteTrie::fromArray()` checks every node of a format-2 artifact and throws `IncompatibleRouteTrieException` naming what is malformed; `isCompatible()` refuses such an artifact, so the router rebuilds the trie from the route list.

@@ -33,6 +33,7 @@ final class Router implements RouterInterface
      *
      * @deprecated since 0.1.0-beta8, removed in 1.0.0-RC1.
      */
+    #[WorkerSafe(reason: 'deprecated, always false and written by nothing; removed in 1.0.0-RC1')]
     private(set) array|false $files = false;
 
     /**
@@ -71,7 +72,7 @@ final class Router implements RouterInterface
          *
          * @deprecated since 0.1.0-beta8, removed in 1.0.0-RC1.
          */
-        private(set) string|false $directory,
+        private(set) readonly string|false $directory,
         private readonly ?CacheInterface $cache = null,
         private readonly TracerInterface $tracer = new NullTracer(),
     ) {
