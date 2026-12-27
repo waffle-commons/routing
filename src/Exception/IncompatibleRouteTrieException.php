@@ -8,9 +8,9 @@ use UnexpectedValueException;
 use Waffle\Commons\Contracts\Exception\WaffleExceptionInterface;
 
 /**
- * A cached route-trie artifact was written in another format than the one this
- * routing build reads, or one of its nodes is malformed: rebuild it
- * (`route:compile`) or let the router rebuild the trie from the route list.
+ * A route-trie artifact was written in another format than the one this routing
+ * build reads, or one of its nodes is malformed: rebuild it (`route:compile`), or
+ * build the trie from the route list ({@see \Waffle\Commons\Routing\Trie\RouteTrie::build()}).
  */
 final class IncompatibleRouteTrieException extends UnexpectedValueException implements WaffleExceptionInterface
 {

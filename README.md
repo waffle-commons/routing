@@ -12,7 +12,7 @@ Waffle Routing Component
 
 > **Release:** `0.1.0-beta7` &nbsp;|&nbsp; [`CHANGELOG.md`](./CHANGELOG.md)
 
-Attribute-driven router. No YAML, no XML — routes live next to the controller code via the `#[Route]` attribute and are discovered by scanning the configured controller directory at boot time. The compiled route table is then cached.
+Attribute-driven router. No YAML, no XML — routes live next to the controller code via the `#[Route]` attribute and are discovered by scanning the configured controller directory once per worker, at boot. The code is the only source of routes: no cache holds them.
 
 ## 🆕 Beta-2 highlights — HTTP method correctness
 
@@ -121,7 +121,7 @@ final class UserController
 use Waffle\Commons\Routing\Router;
 use Waffle\Commons\Container\Container;
 
-$router = new Router(/* …discoverer, cache… */);
+$router = new Router(directory: __DIR__ . '/src/Controller');
 $router->boot($container);
 
 $match = $router->matchRequest($psr7Request);

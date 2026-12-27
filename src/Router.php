@@ -8,7 +8,6 @@ use Generator;
 use IgorPhp\IgorBundle\Attribute\WorkerSafe;
 use Psr\Http\Message\ServerRequestInterface;
 use Waffle\Commons\Contracts\Cache\CacheInterface;
-use Waffle\Commons\Contracts\Cache\Exception\CacheBackendUnavailableExceptionInterface;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
 use Waffle\Commons\Contracts\Routing\Exception\MethodNotAllowedException;
 use Waffle\Commons\Contracts\Routing\MatchedRoute;
@@ -22,10 +21,6 @@ use Waffle\Commons\Routing\Trie\RouteTrie;
 
 final class Router implements RouterInterface
 {
-    private const string CACHE_KEY = 'waffle.routes.discovered';
-
-    private const string TRIE_CACHE_KEY = 'waffle.routes.trie';
-
     /**
      * Always false: discovery keeps its own file list. Read by nothing.
      *
@@ -41,22 +36,21 @@ final class Router implements RouterInterface
      */
     #[WorkerSafe(
         scope: 'boot-time',
-        reason: 'boot-time trie/route assembly; built once in boot() (or rehydrated from cache) and frozen for the worker lifetime',
+        reason: 'boot-time trie/route assembly; built once in boot() and frozen for the worker lifetime',
     )]
     public array $routes;
 
     private readonly RouteDiscoverer $discoverer;
 
     /**
-     * Prebuilt static lookup tree (AOT-02). Built once at {@see self::boot()} (or
-     * loaded from cache) and frozen for the worker lifetime: lookups walk it in
-     * O(depth) instead of the sequential `foreach`. Null before a boot pass, in
-     * which case {@see self::resolve()} falls back to the sequential matcher over
-     * `routes`; behaviour is identical either way.
+     * Static lookup tree (AOT-02). Built once at {@see self::boot()} and frozen for
+     * the worker lifetime: lookups walk it in O(depth) instead of the sequential
+     * `foreach`. Null before a boot pass, in which case {@see self::resolve()} falls
+     * back to the sequential matcher over `routes`; behaviour is identical either way.
      */
     #[WorkerSafe(
         scope: 'boot-time',
-        reason: 'boot-time trie/route assembly; built once in boot() (or rehydrated from cache) and frozen for the worker lifetime',
+        reason: 'boot-time trie/route assembly; built once in boot() and frozen for the worker lifetime',
     )]
     private ?RouteTrie $trie = null;
 
@@ -66,6 +60,10 @@ final class Router implements RouterInterface
     )]
     private array $compiledPatterns = [];
 
+    /**
+     * @param CacheInterface|null $cache Not used: the routes come from the code alone. Deprecated since 0.1.0-beta8,
+     *        removed in 1.0.0-RC1; name the next argument (`tracer:`) to be ready for it.
+     */
     public function __construct(
         /**
          * The controller directory the router was built with. Read by nothing.
@@ -73,7 +71,7 @@ final class Router implements RouterInterface
          * @deprecated since 0.1.0-beta8, removed in 1.0.0-RC1.
          */
         private(set) readonly string|false $directory,
-        private readonly ?CacheInterface $cache = null,
+        ?CacheInterface $cache = null,
         private readonly TracerInterface $tracer = new NullTracer(),
     ) {
         $this->routes = [];
@@ -82,72 +80,22 @@ final class Router implements RouterInterface
     }
 
     /**
-     * Builds the route table once per worker: from the cache when it holds one (AOT-02),
-     * otherwise by discovery. An unreachable cache backend is a miss, never a failed boot
-     * (RFC-013 §4): a worker that starts or recycles while Redis is down discovers its
-     * routes and keeps serving.
+     * Builds the route table once per worker, from the `#[Route]` attributes under the controller directory. The code
+     * is the only source: a table kept in a shared cache can come from another build, or from anyone able to write
+     * there. Reading it saved little, since each of its entries loads its controller class.
      */
     #[\Override]
     public function boot(ContainerInterface $container): static
     {
-        if ($this->cache !== null) {
-            try {
-                // AOT-02: prefer the prebuilt trie artifact when one was cached at
-                // build time — it rehydrates without re-walking the route list.
-                // An artifact of another trie format (an older build) is ignored and
-                // the trie is rebuilt from the route list below.
-                $cachedTrie = $this->cache->get(self::TRIE_CACHE_KEY);
-                if (is_array($cachedTrie) && RouteTrie::isCompatible($cachedTrie)) {
-                    $this->trie = RouteTrie::fromArray($cachedTrie);
-                }
-
-                $cachedRoutes = $this->cache->get(self::CACHE_KEY);
-                $hydrated = is_array($cachedRoutes) ? RouteTableCodec::decode($cachedRoutes) : null;
-                if ($hydrated !== null) {
-                    // The cached payload is already sorted by priority at write time —
-                    // hydrate it verbatim instead of paying for a redundant sort.
-                    $this->routes = $hydrated;
-                    // No prebuilt trie artifact (routes cached by an older build): build
-                    // it from the hydrated list so matching stays O(depth).
-                    $this->trie ??= RouteTrie::build($this->routes);
-
-                    return $this;
-                }
-            } catch (CacheBackendUnavailableExceptionInterface) {
-                // The backend is down, or went away between the two reads: drop any
-                // half-read artifact so the trie is rebuilt from the discovered routes.
-                $this->trie = null;
-            }
-        }
-
         $discovered = $this->discoverer->discover($container);
         // Catch-all routes (priority: -1000, etc.) sit at the tail; high-priority
         // routes are evaluated first. usort() is stable enough on PHP 8.5 to keep
         // declaration order within a single priority bucket.
         usort($discovered, static fn(MatchedRoute $a, MatchedRoute $b): int => $b->priority <=> $a->priority);
         $this->routes = $discovered;
-        $this->storeRoutes();
-
-        // Build the static lookup tree from the freshly-sorted route list (unless
-        // a prebuilt artifact was already loaded above).
-        $this->trie ??= RouteTrie::build($this->routes);
+        $this->trie = RouteTrie::build($discovered);
 
         return $this;
-    }
-
-    /**
-     * Writes the discovered table for the next worker that boots. A backend that is
-     * down only costs that worker a discovery pass, so the failure stops here.
-     */
-    private function storeRoutes(): void
-    {
-        try {
-            // Plain arrays, not objects: a JSON-backed adapter hands back arrays, which
-            // RouteTableCodec rebuilds, so the cache hits whatever the adapter.
-            $this->cache?->set(self::CACHE_KEY, RouteTableCodec::encode($this->routes));
-        } catch (CacheBackendUnavailableExceptionInterface) {
-            return;
-        }
     }
 
     /**
