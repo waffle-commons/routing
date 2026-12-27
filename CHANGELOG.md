@@ -31,10 +31,11 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - The `$cache` argument of `Router::__construct()`, not used any more (see Changed); removed in 1.0.0-RC1. Drop it, and name the argument after it: `new Router($directory, tracer: $tracer)`.
 - `Attribute\Argument`: `#[Route]` no longer takes `arguments:` (D-134), its only use; a route's values come from its path and the action's parameters. Removed in 1.0.0-RC1.
 - M-http-13: `Router::$directory` and `Router::$files`, read by nothing; removed in 1.0.0-RC1.
-- M-http-16: `RequestTrait::getPathUri()` (the trait's only method), used by nothing; removed in 1.0.0-RC1.
+- M-http-16: `Trait\RequestTrait` and its only method, `getPathUri()`, used by nothing: the trait carries the native `#[\Deprecated]` attribute, so a class that uses it is told when it loads. Removed in 1.0.0-RC1.
 - M-http-16: the `$_container` parameter of `RouteDiscoverer::discover()`, not used; removed in 1.0.0-RC1.
 
 ### Changed
+- `Router::$routes` is `public private(set)`: read it, or call `getRoutes()`; writing it from outside throws. Routes come from `boot()` only.
 - **The router reads its routes from the code at every boot, and no longer uses the PSR-16 cache.** A worker needs no cache backend to learn its routes, a deployment needs no `cache:clear` for them, and the `waffle.routes.*` keys earlier versions wrote are ignored. Reading the attributes again costs a few milliseconds per worker start: a cache hit already loaded every controller class.
 - **The 0.1.0-beta8 routing contracts (FRZ-01).** `MatchedRoute::$arguments` is the parameter-name to type-name map the contract now types (`array<string, string>`, D-137). `DuplicateRouteException` and `IncompatibleRouteTrieException` implement contracts' root `WaffleExceptionInterface` (FRZ-03).
 - CI: TruffleHog v3.100.1 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.

@@ -20,6 +20,7 @@ use WaffleTests\Commons\Routing\AbstractTestCase as TestCase;
 use WaffleTests\Commons\Routing\Helper\Controller\CatchAllController;
 use WaffleTests\Commons\Routing\Helper\Controller\TempController;
 use WaffleTests\Commons\Routing\Helper\MockContainer;
+use WaffleTests\Commons\Routing\Helper\RouteSeeder;
 
 #[CoversClass(Router::class)]
 #[CoversClass(RoutePattern::class)]
@@ -53,6 +54,11 @@ final class RouterTest extends TestCase
     {
         $_SERVER = $this->serverBackup;
         parent::tearDown();
+    }
+
+    public function testTheRouteListIsReadOnlyFromOutside(): void
+    {
+        static::assertTrue(new ReflectionProperty(Router::class, 'routes')->isPrivateSet());
     }
 
     public function testRegisterRoutesDiscoversAndBuildsRoutes(): void
@@ -276,8 +282,7 @@ final class RouterTest extends TestCase
                 priority: -1000,
             ),
         ];
-        $router = new Router(directory: false);
-        $router->routes = $routes;
+        $router = RouteSeeder::seed(new Router(directory: false), $routes);
 
         // The specific high-priority route still wins on its exact path.
         static::assertSame('api_health', $this->matchPath($router, '/api/health')?->name);
@@ -300,8 +305,7 @@ final class RouterTest extends TestCase
                 name: 'files_show',
             ),
         ];
-        $router = new Router(directory: false);
-        $router->routes = $routes;
+        $router = RouteSeeder::seed(new Router(directory: false), $routes);
 
         $matched = $this->matchPath($router, '/files/123');
         static::assertNotNull($matched);
@@ -322,8 +326,7 @@ final class RouterTest extends TestCase
                 name: 'health_json',
             ),
         ];
-        $router = new Router(directory: false);
-        $router->routes = $routes;
+        $router = RouteSeeder::seed(new Router(directory: false), $routes);
 
         static::assertSame('health_json', $this->matchPath($router, '/health.json')?->name);
         // The '.' must be a literal, not a regex wildcard.
@@ -362,7 +365,7 @@ final class RouterTest extends TestCase
             methods: ['POST'],
         );
 
-        $this->router->routes = [$routeGet, $routePost];
+        RouteSeeder::seed($this->router, [$routeGet, $routePost]);
 
         // 1. Exact match on GET
         $uriGet = $this->createStub(UriInterface::class);
@@ -417,7 +420,7 @@ final class RouterTest extends TestCase
     public function testHeadRequestMatchesGetRoute(): void
     {
         // RFC 7231 §4.3.2: a resource that serves GET also serves HEAD.
-        $this->router->routes = [
+        RouteSeeder::seed($this->router, [
             new MatchedRoute(
                 className: 'App\\Controller\\TestController',
                 method: 'get',
@@ -426,7 +429,7 @@ final class RouterTest extends TestCase
                 name: 'items_get',
                 methods: ['GET'],
             ),
-        ];
+        ]);
 
         $match = $this->matchWithMethod('/items', 'HEAD');
 
@@ -436,7 +439,7 @@ final class RouterTest extends TestCase
 
     public function testHeadRequestDoesNotMatchPostOnlyRoute(): void
     {
-        $this->router->routes = [
+        RouteSeeder::seed($this->router, [
             new MatchedRoute(
                 className: 'App\\Controller\\TestController',
                 method: 'create',
@@ -445,7 +448,7 @@ final class RouterTest extends TestCase
                 name: 'items_create',
                 methods: ['POST'],
             ),
-        ];
+        ]);
 
         try {
             $this->matchWithMethod('/items', 'HEAD');
@@ -460,7 +463,7 @@ final class RouterTest extends TestCase
     {
         // Declared deliberately out of alphabetical order and across two overloaded
         // routes to prove merge + dedupe + augmentation (HEAD from GET, OPTIONS) + sort.
-        $this->router->routes = [
+        RouteSeeder::seed($this->router, [
             new MatchedRoute(
                 className: 'App\\Controller\\TestController',
                 method: 'create',
@@ -477,7 +480,7 @@ final class RouterTest extends TestCase
                 name: 'items_read',
                 methods: ['GET', 'DELETE'],
             ),
-        ];
+        ]);
 
         try {
             $this->matchWithMethod('/items', 'PATCH');
@@ -493,7 +496,7 @@ final class RouterTest extends TestCase
         // The compile-once PCRE cache is a property of the sequential fallback
         // matcher (AOT-02: when a trie is present, matching bypasses it entirely).
         // Seed the routes directly so no trie is built, exercising the loop.
-        $this->router->routes = [
+        RouteSeeder::seed($this->router, [
             new MatchedRoute(
                 className: 'App\\Controller\\TestController',
                 method: 'list',
@@ -502,7 +505,7 @@ final class RouterTest extends TestCase
                 name: 'users_list',
                 methods: ['GET'],
             ),
-        ];
+        ]);
 
         // Before any match the compile-once cache is empty.
         $cache = new \ReflectionProperty(Router::class, 'compiledPatterns');

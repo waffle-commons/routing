@@ -19,6 +19,7 @@ use Waffle\Commons\Routing\Trie\RouteTrie;
 use Waffle\Commons\Routing\Trie\SegmentPlaceholder;
 use Waffle\Commons\Routing\Trie\TrieNode;
 use WaffleTests\Commons\Routing\AbstractTestCase as TestCase;
+use WaffleTests\Commons\Routing\Helper\RouteSeeder;
 
 #[CoversClass(RouteTrie::class)]
 #[CoversClass(TrieNode::class)]
@@ -455,8 +456,7 @@ final class RouteTrieTest extends TestCase
      */
     private function sequentialMatchWith(array $routes, string $method, string $path): mixed
     {
-        $router = new Router(directory: false);
-        $router->routes = $routes;
+        $router = RouteSeeder::seed(new Router(directory: false), $routes);
 
         $uri = $this->createStub(UriInterface::class);
         $uri->method('getPath')->willReturn($path);
@@ -605,8 +605,7 @@ final class RouteTrieTest extends TestCase
      */
     private function sequentialMatch(string $method, string $path): mixed
     {
-        $router = new Router(directory: false);
-        $router->routes = $this->sortedFixtures();
+        $router = RouteSeeder::seed(new Router(directory: false), $this->sortedFixtures());
 
         $uri = $this->createStub(UriInterface::class);
         $uri->method('getPath')->willReturn($path);

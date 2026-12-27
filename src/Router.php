@@ -32,13 +32,15 @@ final class Router implements RouterInterface
     private(set) array|false $files = false;
 
     /**
+     * The routes boot() discovered, highest priority first. Read-only from outside.
+     *
      * @var list<MatchedRoute>
      */
     #[WorkerSafe(
         scope: 'boot-time',
         reason: 'boot-time trie/route assembly; built once in boot() and frozen for the worker lifetime',
     )]
-    public array $routes;
+    public private(set) array $routes;
 
     private readonly RouteDiscoverer $discoverer;
 

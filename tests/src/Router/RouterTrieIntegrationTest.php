@@ -14,6 +14,7 @@ use WaffleTests\Commons\Routing\AbstractTestCase as TestCase;
 use WaffleTests\Commons\Routing\Helper\Controller\CatchAllController;
 use WaffleTests\Commons\Routing\Helper\Controller\TempController;
 use WaffleTests\Commons\Routing\Helper\MockContainer;
+use WaffleTests\Commons\Routing\Helper\RouteSeeder;
 
 /**
  * Covers the AOT-02 trie wiring inside {@see Router}: a trie is built at boot, and a
@@ -48,8 +49,7 @@ final class RouterTrieIntegrationTest extends TestCase
     public function testRoutesSeededDirectlyUseSequentialFallback(): void
     {
         // No boot pass → trie stays null → matchRequest() runs the sequential loop.
-        $router = new Router(directory: false);
-        $router->routes = [
+        $router = RouteSeeder::seed(new Router(directory: false), [
             new MatchedRoute(
                 className: TempController::class,
                 method: 'list',
@@ -58,7 +58,7 @@ final class RouterTrieIntegrationTest extends TestCase
                 name: 'direct_list',
                 methods: ['GET'],
             ),
-        ];
+        ]);
 
         static::assertNull($this->trieOf($router));
         static::assertSame('direct_list', $this->matchPath($router, 'GET', '/direct')?->name);

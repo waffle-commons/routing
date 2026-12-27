@@ -4,32 +4,24 @@ declare(strict_types=1);
 
 namespace WaffleTests\Commons\Routing\Trait;
 
-use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\TestCase;
-use Waffle\Commons\Routing\Trait\RequestTrait;
+use WaffleTests\Commons\Routing\Fixture\RequestTraitUser;
 
 final class RequestTraitTest extends TestCase
 {
-    use RequestTrait;
-
-    public static function pathUriProvider(): array
-    {
-        return [
-            'Root path' => ['/', ['', '']],
-            'Simple path' => ['/users/list', ['', 'users', 'list']],
-            'Path with parameters' => ['/users/{id}/edit', ['', 'users', '{id}', 'edit']],
-        ];
-    }
-
     /**
-     * @param string $path
-     * @param array{string, string[]} $expected
-     * @return void
+     * @deprecated since 0.1.0-beta8: tests the deprecated RequestTrait (B15); removed with it in 1.0.0-RC1
      */
-    #[DataProvider('pathUriProvider')]
-    public function testGetPathUri(string $path, array $expected): void
+    #[IgnoreDeprecations]
+    public function testAClassThatUsesTheTraitIsToldAndStillSplitsPaths(): void
     {
-        // Called through reflection: the method is deprecated, the test only pins it until RC1 removes it.
-        static::assertSame($expected, new \ReflectionMethod($this, 'getPathUri')->invoke($this, $path));
+        $this->expectUserDeprecationMessageMatches('/RequestTrait.* is deprecated since 0\.1\.0-beta8/');
+
+        $request = new RequestTraitUser();
+
+        static::assertSame(['', ''], $request->getPathUri('/'));
+        static::assertSame(['', 'users', 'list'], $request->getPathUri('/users/list'));
+        static::assertSame(['', 'users', '{id}', 'edit'], $request->getPathUri('/users/{id}/edit'));
     }
 }
