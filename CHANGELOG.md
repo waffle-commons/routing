@@ -13,6 +13,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - S-B1-08 (LOW, queue).
 - S-A03-04 (LOW, routing).
 - Second audit, S-A08-01 (MEDIUM, routing).
+- Second audit, S-A03-01 (MEDIUM, skeleton).
 
 ### Fixed
 - `Router::$directory`, deprecated, is `readonly`, and `Router::$files`, deprecated and always `false`,
@@ -40,6 +41,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - **The 0.1.0-beta8 routing contracts (FRZ-01).** `MatchedRoute::$arguments` is the parameter-name to type-name map the contract now types (`array<string, string>`, D-137). `DuplicateRouteException` and `IncompatibleRouteTrieException` implement contracts' root `WaffleExceptionInterface` (FRZ-03).
 - CI: TruffleHog v3.100.1 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.
 - Development dependencies: PHPUnit 12.5.45, psalm 6.21.4, igor-php `^0.11.0` and mago `^1.61`. `phpunit.xml` drops `cacheResult`, the PHPUnit 12.5 default.
+- `composer igor` runs `scripts/igor-pinned.sh`: igor-php 0.11.0, the release pinned there, kept in `vendor/` after its first download.
 - `igor.json`: `Psr\` is back among the safe namespaces, which igor's own defaults include.
 
 ## [0.1.0-beta7] — 2026-11
