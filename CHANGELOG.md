@@ -29,6 +29,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - M-http-19: `TrieNode` declares its boot-time worker-safety exception once, on the class, instead of on each field.
 
 ### Deprecated
+- `RouteTrie::toArray()`, `fromArray()`, `isCompatible()` and `FORMAT`, with the native `#[\Deprecated]` attribute, and `IncompatibleRouteTrieException`: no router reads an exported trie, `RouteTrie::build()` makes one from the routes. Removed in 1.0.0-RC1, with console's `route:compile`.
 - The `$cache` argument of `Router::__construct()`, not used any more (see Changed); removed in 1.0.0-RC1. Drop it, and name the argument after it: `new Router($directory, tracer: $tracer)`.
 - `Attribute\Argument`: `#[Route]` no longer takes `arguments:` (D-134), its only use; a route's values come from its path and the action's parameters. Removed in 1.0.0-RC1.
 - M-http-13: `Router::$directory` and `Router::$files`, read by nothing; removed in 1.0.0-RC1.

@@ -34,7 +34,7 @@ final class RouterSourceOfTruthTest extends TestCase
             ->method('get')
             ->willReturnMap([
                 ['waffle.routes.discovered', null, $forged],
-                ['waffle.routes.trie', null, RouteTrie::build($forged)->toArray()],
+                ['waffle.routes.trie', null, ['format' => 2, 'root' => RouteTrie::build($forged)]],
             ]);
 
         $router = new Router(directory: 'tests/src/Helper/Controller', cache: $cache);

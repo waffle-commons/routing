@@ -6,6 +6,7 @@ namespace WaffleTests\Commons\Routing\Trie;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UriInterface;
 use Waffle\Commons\Contracts\Routing\Exception\MethodNotAllowedException;
@@ -473,8 +474,13 @@ final class RouteTrieTest extends TestCase
         return $matched === null ? null : [$matched->name, $matched->params];
     }
 
+    /** @deprecated since 0.1.0-beta8: tests the deprecated export of the trie; removed with it in 1.0.0-RC1 */
+    #[IgnoreDeprecations]
     public function testSerializeRoundTripPreservesResolution(): void
     {
+        $this->expectUserDeprecationMessageMatches('/RouteTrie::toArray\(\) is deprecated since 0\.1\.0-beta8/');
+        $this->expectUserDeprecationMessageMatches('/RouteTrie::fromArray\(\) is deprecated since 0\.1\.0-beta8/');
+
         $original = $this->trie();
         $rehydrated = RouteTrie::fromArray($original->toArray());
 
@@ -488,7 +494,10 @@ final class RouteTrieTest extends TestCase
     /**
      * The AOT cycle: the artifact goes through `serialize()` + `unserialize()` (the
      * build step's cache format) and resolves exactly like the original trie.
+     *
+     * @deprecated since 0.1.0-beta8: tests the deprecated export of the trie; removed with it in 1.0.0-RC1
      */
+    #[IgnoreDeprecations]
     public function testSerializedArtifactRoundTrips(): void
     {
         $original = $this->trie();
@@ -505,8 +514,12 @@ final class RouteTrieTest extends TestCase
         }
     }
 
+    /** @deprecated since 0.1.0-beta8: tests the deprecated export of the trie; removed with it in 1.0.0-RC1 */
+    #[IgnoreDeprecations]
     public function testFromArrayRefusesAnArtifactWithoutRoot(): void
     {
+        $this->expectUserDeprecationMessageMatches('/RouteTrie::FORMAT is deprecated since 0\.1\.0-beta8/');
+
         static::assertFalse(RouteTrie::isCompatible(['format' => RouteTrie::FORMAT, 'root' => 'not-a-node']));
 
         $this->expectException(IncompatibleRouteTrieException::class);
@@ -517,9 +530,14 @@ final class RouteTrieTest extends TestCase
     /**
      * An artifact written in another trie layout (an older build) is refused, never
      * read as an empty or partial tree.
+     *
+     * @deprecated since 0.1.0-beta8: tests the deprecated export of the trie; removed with it in 1.0.0-RC1
      */
+    #[IgnoreDeprecations]
     public function testFromArrayRefusesAnotherFormat(): void
     {
+        $this->expectUserDeprecationMessageMatches('/RouteTrie::isCompatible\(\) is deprecated since 0\.1\.0-beta8/');
+
         static::assertFalse(RouteTrie::isCompatible(['routes' => [], 'dynamic' => null, 'catchall' => null]));
         static::assertTrue(RouteTrie::isCompatible($this->trie()->toArray()));
 
@@ -528,6 +546,8 @@ final class RouteTrieTest extends TestCase
         RouteTrie::fromArray(['format' => 1]);
     }
 
+    /** @deprecated since 0.1.0-beta8: tests the deprecated export of the trie; removed with it in 1.0.0-RC1 */
+    #[IgnoreDeprecations]
     public function testFromArrayRefusesAnArtifactWithoutFormat(): void
     {
         $this->expectException(IncompatibleRouteTrieException::class);

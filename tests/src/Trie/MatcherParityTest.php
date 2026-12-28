@@ -220,11 +220,6 @@ final class MatcherParityTest extends TestCase
             $this->viaTrie($trie, $method, $path),
             'trie diverges from the sequential matcher',
         );
-        static::assertSame(
-            $sequential,
-            $this->viaTrie(RouteTrie::fromArray($trie->toArray()), $method, $path),
-            'the rehydrated trie diverges from the sequential matcher',
-        );
     }
 
     /**

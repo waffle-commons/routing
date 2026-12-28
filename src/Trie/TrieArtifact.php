@@ -14,6 +14,8 @@ use Waffle\Commons\Routing\Matching\RoutePattern;
  * a route (and a pattern), and no node is reached twice.
  *
  * @internal
+ *
+ * @deprecated since 0.1.0-beta8, with {@see RouteTrie::fromArray()}; removed in 1.0.0-RC1
  */
 final readonly class TrieArtifact
 {

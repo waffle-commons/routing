@@ -36,16 +36,23 @@ use Waffle\Commons\Routing\Matching\RouteSelector;
  * and sorts them by that index, so the winner is the first route in priority
  * order, never a hardcoded "static beats dynamic".
  *
- * The tree is a pure value object: {@see self::toArray()} wraps it in an array
- * stamped with {@see self::FORMAT}, that an AOT build step caches
- * via `serialize()` + base64 (see `Waffle\Commons\Console\Command\RouteCompileCommand`),
- * and {@see self::fromArray()} rehydrates it. Once built it is never mutated, so
- * it is safe to hold for the worker lifetime.
+ * The tree is a pure value object, built once per worker from the routes the
+ * code declares. Once built it is never mutated, so it is safe to hold for the
+ * worker lifetime. Its export to an array and back ({@see self::toArray()},
+ * {@see self::fromArray()}, {@see self::isCompatible()}) is deprecated with
+ * `route:compile`: no router reads such a file.
  */
 final class RouteTrie
 {
-    /** Version of the {@see self::toArray()} layout; an artifact of another format is rejected. */
-    public const int FORMAT = 2;
+    /**
+     * Version of the {@see self::toArray()} layout; an artifact of another format is rejected.
+     *
+     * @deprecated since 0.1.0-beta8: no router reads an exported trie; removed in 1.0.0-RC1
+     */
+    #[\Deprecated(message: 'no router reads an exported trie', since: '0.1.0-beta8')]
+    public const int FORMAT = self::ARTIFACT_FORMAT;
+
+    private const int ARTIFACT_FORMAT = 2;
 
     private function __construct(
         private readonly TrieNode $root,
@@ -69,7 +76,11 @@ final class RouteTrie
     /**
      * Whether an array is a well-formed {@see self::toArray()} artifact of the
      * current format.
+     *
+     * @deprecated since 0.1.0-beta8: no router reads an exported trie, build() makes one from the routes; removed in
+     *             1.0.0-RC1
      */
+    #[\Deprecated(message: 'no router reads an exported trie; build() makes one from the routes', since: '0.1.0-beta8')]
     public static function isCompatible(array $data): bool
     {
         try {
@@ -84,8 +95,12 @@ final class RouteTrie
     /**
      * Rehydrates a trie from its {@see self::toArray()} representation.
      *
+     * @deprecated since 0.1.0-beta8: no router reads an exported trie, build() makes one from the routes; removed in
+     *             1.0.0-RC1
+     *
      * @throws IncompatibleRouteTrieException when the array is not a well-formed artifact of the current format
      */
+    #[\Deprecated(message: 'no router reads an exported trie; build() makes one from the routes', since: '0.1.0-beta8')]
     public static function fromArray(array $data): self
     {
         return new self(self::rootOf($data));
@@ -99,18 +114,21 @@ final class RouteTrie
     private static function rootOf(array $data): TrieNode
     {
         $found = $data['format'] ?? null;
-        if ($found !== self::FORMAT) {
-            throw IncompatibleRouteTrieException::forFormat(is_int($found) ? (string) $found : 'none', self::FORMAT);
+        if ($found !== self::ARTIFACT_FORMAT) {
+            throw IncompatibleRouteTrieException::forFormat(
+                is_int($found) ? (string) $found : 'none',
+                self::ARTIFACT_FORMAT,
+            );
         }
 
         $root = $data['root'] ?? null;
         if (!$root instanceof TrieNode) {
-            throw IncompatibleRouteTrieException::malformed(self::FORMAT, 'its root is not a trie node');
+            throw IncompatibleRouteTrieException::malformed(self::ARTIFACT_FORMAT, 'its root is not a trie node');
         }
 
         $defect = TrieArtifact::defect($root);
         if ($defect !== null) {
-            throw IncompatibleRouteTrieException::malformed(self::FORMAT, $defect);
+            throw IncompatibleRouteTrieException::malformed(self::ARTIFACT_FORMAT, $defect);
         }
 
         return $root;
@@ -121,11 +139,14 @@ final class RouteTrie
      * base64: the format stamp and the root node (the nodes, routes, patterns and
      * placeholders are plain objects that round-trip exactly).
      *
+     * @deprecated since 0.1.0-beta8: no router reads an exported trie; removed in 1.0.0-RC1
+     *
      * @return array{format: int, root: TrieNode}
      */
+    #[\Deprecated(message: 'no router reads an exported trie', since: '0.1.0-beta8')]
     public function toArray(): array
     {
-        return ['format' => self::FORMAT, 'root' => $this->root];
+        return ['format' => self::ARTIFACT_FORMAT, 'root' => $this->root];
     }
 
     /**

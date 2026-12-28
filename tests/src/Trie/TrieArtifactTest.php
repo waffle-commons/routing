@@ -6,6 +6,7 @@ namespace WaffleTests\Commons\Routing\Trie;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use Waffle\Commons\Contracts\Routing\MatchedRoute;
 use Waffle\Commons\Routing\Exception\IncompatibleRouteTrieException;
 use Waffle\Commons\Routing\Trie\RouteTrie;
@@ -13,9 +14,11 @@ use Waffle\Commons\Routing\Trie\TrieArtifact;
 use Waffle\Commons\Routing\Trie\TrieNode;
 use WaffleTests\Commons\Routing\AbstractTestCase as TestCase;
 
+/** @deprecated since 0.1.0-beta8: tests the deprecated export of the trie; removed with it in 1.0.0-RC1 */
 #[CoversClass(RouteTrie::class)]
 #[CoversClass(TrieArtifact::class)]
 #[CoversClass(IncompatibleRouteTrieException::class)]
+#[IgnoreDeprecations]
 final class TrieArtifactTest extends TestCase
 {
     /**
