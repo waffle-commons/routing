@@ -44,9 +44,11 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - `Router::$routes` is `public private(set)`: read it, or call `getRoutes()`; writing it from outside throws. Routes come from `boot()` only.
 - **The router reads its routes from the code at every boot, and no longer uses the PSR-16 cache.** A worker needs no cache backend to learn its routes, a deployment needs no `cache:clear` for them, and the `waffle.routes.*` keys earlier versions wrote are ignored. Reading the attributes again costs a few milliseconds per worker start: a cache hit already loaded every controller class.
 - **The 0.1.0-beta8 routing contracts (FRZ-01).** `MatchedRoute::$arguments` is the parameter-name to type-name map the contract now types (`array<string, string>`, D-137). `DuplicateRouteException` and `IncompatibleRouteTrieException` implement contracts' root `WaffleExceptionInterface` (FRZ-03).
+- **Breaking:** requires PHP `^8.5.14` (was `^8.5`), the security release of December 2026.
 - CI: TruffleHog v3.100.1 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.
 - Development dependencies: PHPUnit 12.5.45, psalm 6.21.4, igor-php `^0.11.0` and mago `^1.61`. `phpunit.xml` drops `cacheResult`, the PHPUnit 12.5 default.
 - `composer igor` runs `scripts/igor-pinned.sh`: igor-php 0.11.0, the release pinned there, kept in `vendor/` after its first download.
+- `composer mago` runs `scripts/mago-pinned.sh`: Mago 1.61.0, the release pinned there, checked against its SHA-256 before it runs, kept in `vendor/` after its first download.
 - `igor.json`: `Psr\` is back among the safe namespaces, which igor's own defaults include.
 
 ## [0.1.0-beta7] — 2026-11
