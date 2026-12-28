@@ -7,6 +7,7 @@ namespace Waffle\Commons\Routing;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
 use Waffle\Commons\Contracts\Routing\MatchedRoute;
 use Waffle\Commons\Routing\Exception\DuplicateRouteException;
+use Waffle\Commons\Routing\Exception\MissingClassRouteException;
 
 final readonly class RouteDiscoverer
 {
@@ -28,7 +29,8 @@ final readonly class RouteDiscoverer
      *
      * @return list<MatchedRoute>
      *
-     * @throws DuplicateRouteException when two controllers declare the same path and an overlapping method
+     * @throws DuplicateRouteException    when two controllers declare the same path and an overlapping method
+     * @throws MissingClassRouteException when a method declares a route and its class does not
      */
     public function discover(ContainerInterface $_container): array
     {

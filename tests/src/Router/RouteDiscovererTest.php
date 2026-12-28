@@ -6,13 +6,17 @@ namespace WaffleTests\Commons\Routing\Router;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use Waffle\Commons\Routing\Exception\DuplicateRouteException;
+use Waffle\Commons\Routing\Exception\MissingClassRouteException;
 use Waffle\Commons\Routing\RouteDiscoverer;
 use WaffleTests\Commons\Routing\AbstractTestCase as TestCase;
 use WaffleTests\Commons\Routing\Helper\Controller\TempController;
+use WaffleTests\Commons\Routing\Helper\Extended\BaseController;
 use WaffleTests\Commons\Routing\Helper\MockContainer;
+use WaffleTests\Commons\Routing\Helper\Orphan\InheritingController;
 
 #[CoversClass(RouteDiscoverer::class)]
 #[CoversClass(DuplicateRouteException::class)]
+#[CoversClass(MissingClassRouteException::class)]
 final class RouteDiscovererTest extends TestCase
 {
     private ?string $tempDir = null;
@@ -100,6 +104,23 @@ final class RouteDiscovererTest extends TestCase
         $this->expectException(DuplicateRouteException::class);
         $this->expectExceptionMessage('declares GET /clash, already declared by');
         $discoverer->discover(new MockContainer());
+    }
+
+    public function testDiscoverStopsAtAControllerWithoutAClassRoute(): void
+    {
+        $discoverer = new RouteDiscoverer(directory: __DIR__ . '/../Helper/Orphan');
+
+        $this->expectException(MissingClassRouteException::class);
+        $this->expectExceptionMessage(InheritingController::class . '::list() declares #[Route]');
+        $discoverer->discover(new MockContainer());
+    }
+
+    public function testDiscoverFindsTheRoutesOfAnExtendedControllerOnce(): void
+    {
+        $routes = new RouteDiscoverer(directory: __DIR__ . '/../Helper/Extended')->discover(new MockContainer());
+
+        static::assertCount(1, $routes);
+        static::assertSame(BaseController::class, $routes[0]->className ?? null);
     }
 
     public function testDiscoverContainerParameterIsDeprecated(): void

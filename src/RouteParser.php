@@ -10,12 +10,16 @@ use ReflectionNamedType;
 use Waffle\Commons\Contracts\Routing\Attribute\Route;
 use Waffle\Commons\Contracts\Routing\MatchedRoute;
 use Waffle\Commons\Routing\Exception\DuplicateRouteException;
+use Waffle\Commons\Routing\Exception\MissingClassRouteException;
 
 final readonly class RouteParser
 {
     /**
      * @param class-string $controllerClass
      * @return list<MatchedRoute>
+     *
+     * @throws DuplicateRouteException    when two methods declare the same path and an overlapping method
+     * @throws MissingClassRouteException when a method declares a route and the class does not
      */
     public function parse(string $controllerClass): array
     {
@@ -31,10 +35,11 @@ final readonly class RouteParser
             return [];
         }
 
-        // Check if the class has the #[Route] attribute.
-        // If not, it's not a controller we care about.
+        // A class without #[Route] is not a controller, unless one of its methods says otherwise.
         $attributes = $reflection->getAttributes(Route::class);
         if ($attributes === []) {
+            self::assertNoLostRoute($reflection);
+
             return [];
         }
 
@@ -50,6 +55,40 @@ final readonly class RouteParser
         }
 
         return $routes;
+    }
+
+    /**
+     * Refuses a class without `#[Route]` when one of its methods carries it.
+     *
+     * @template T of object
+     * @param ReflectionClass<T> $controller
+     *
+     * @throws MissingClassRouteException
+     */
+    private static function assertNoLostRoute(ReflectionClass $controller): void
+    {
+        $lost = array_find(
+            $controller->getMethods(),
+            static fn(ReflectionMethod $method): bool => (
+                $method->getAttributes(Route::class) !== []
+                && !self::isServedByItsOwnClass($method)
+            ),
+        );
+
+        if ($lost !== null) {
+            throw MissingClassRouteException::forMethod($controller->getName(), $lost->getName());
+        }
+    }
+
+    /**
+     * True for a method inherited from a controller that serves its own routes: the class that extends it has
+     * nothing to declare, and a `#[Route]` there would only declare the same routes twice.
+     */
+    private static function isServedByItsOwnClass(ReflectionMethod $method): bool
+    {
+        $declaring = $method->getDeclaringClass();
+
+        return !$declaring->isAbstract() && $declaring->getAttributes(Route::class) !== [];
     }
 
     /**

@@ -96,8 +96,8 @@ final class UserController
 }
 ```
 
-The class carries `#[Route]` too: its path and name prefix those of its methods. Discovery skips a class without it,
-whatever its methods declare.
+The class carries `#[Route]` too: its path and name prefix those of its methods. Without it, a routed method stops the
+boot, and `MissingClassRouteException` names it.
 
 ## 🔎 Matching a request
 

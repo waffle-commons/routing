@@ -37,6 +37,10 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - M-http-16: the `$_container` parameter of `RouteDiscoverer::discover()`, not used; removed in 1.0.0-RC1.
 
 ### Changed
+- **A method that carries `#[Route]` in a class that does not stops the boot.** Discovery ignored it without a word, and
+  its path answered 404. It now throws `MissingClassRouteException`, which names the method: add `#[Route('/')]` to the
+  class, or a path prefix. An abstract class is left alone, and so is a class that extends a controller which already
+  serves these routes.
 - `Router::$routes` is `public private(set)`: read it, or call `getRoutes()`; writing it from outside throws. Routes come from `boot()` only.
 - **The router reads its routes from the code at every boot, and no longer uses the PSR-16 cache.** A worker needs no cache backend to learn its routes, a deployment needs no `cache:clear` for them, and the `waffle.routes.*` keys earlier versions wrote are ignored. Reading the attributes again costs a few milliseconds per worker start: a cache hit already loaded every controller class.
 - **The 0.1.0-beta8 routing contracts (FRZ-01).** `MatchedRoute::$arguments` is the parameter-name to type-name map the contract now types (`array<string, string>`, D-137). `DuplicateRouteException` and `IncompatibleRouteTrieException` implement contracts' root `WaffleExceptionInterface` (FRZ-03).
