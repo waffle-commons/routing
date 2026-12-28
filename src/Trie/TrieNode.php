@@ -15,8 +15,7 @@ use Waffle\Commons\Routing\Matching\RoutePattern;
  * Keeping the tree as typed objects (rather than a nested `array<string, mixed>`)
  * lets the analyzer follow every traversal without `mixed` leaking into the
  * matcher. Nodes are written only by {@see RouteTrie::build()}; a built trie
- * is never written to again, so it is safe to hold for the worker lifetime. The
- * AOT artifact serialises the nodes themselves ({@see RouteTrie::toArray()}).
+ * is never written to again, so it is safe to hold for the worker lifetime.
  *
  * Every route is stored alongside its build-time `order`, the index it held in
  * the priority-sorted route list: resolution sorts the candidates by that order,
