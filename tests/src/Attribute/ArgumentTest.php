@@ -7,6 +7,7 @@ namespace WaffleTests\Commons\Routing\Attribute;
 use Waffle\Commons\Routing\Attribute\Argument;
 use WaffleTests\Commons\Routing\AbstractTestCase as TestCase;
 
+/** @deprecated since 0.1.0-beta8: tests the deprecated Argument (B15); removed with it in 1.0.0-RC1 */
 final class ArgumentTest extends TestCase
 {
     public function testConstructorAssignsPropertiesCorrectly(): void

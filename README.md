@@ -12,7 +12,7 @@ Waffle Routing Component
 
 > **Release:** `0.1.0-beta7` &nbsp;|&nbsp; [`CHANGELOG.md`](./CHANGELOG.md)
 
-Attribute-driven router. No YAML, no XML — routes live next to the controller code via the `#[Route]` attribute and are discovered by scanning the configured controller directory at boot time. The compiled route table is then cached.
+Attribute-driven router. No YAML, no XML — routes live next to the controller code via the `#[Route]` attribute and are discovered by scanning the configured controller directory once per worker, at boot. The code is the only source of routes: no cache holds them.
 
 ## 🆕 Beta-2 highlights — HTTP method correctness
 
@@ -39,13 +39,13 @@ composer require waffle-commons/routing
 
 | Class | Role |
 | :--- | :--- |
-| `Waffle\Commons\Routing\Router` | `RouterInterface` implementation. Boots from a `ContainerInterface`, sorts the table by descending `priority`, and returns a `?MatchedRoute` from `matchRequest()`. |
+| `Waffle\Commons\Routing\Router` | `RouterInterface` implementation. Boots from a `ContainerInterface`, sorts the table by descending `priority`, and returns a `?MatchedRoute` from `matchRequest()`. Its `$routes` property is read-only from outside. |
 | `Waffle\Commons\Routing\RouteDiscoverer` | Walks the controller directory and builds a `list<MatchedRoute>` from each controller's `#[Route]` attributes. |
 | `Waffle\Commons\Routing\ControllerFinder` | Filesystem traversal of `*.php` controller files. |
 | `Waffle\Commons\Routing\RouteParser` | Builds a `MatchedRoute` from a `Route` attribute + native reflection metadata (`ReflectionClass`/`ReflectionMethod`). A method-level `priority` overrides the class-level default. |
-| `Waffle\Commons\Contracts\Routing\Attribute\Route` | The `#[Route(path, methods, name, arguments, priority)]` attribute (defined in `contracts`). |
-| `Waffle\Commons\Routing\Attribute\Argument` | The `#[Argument(classType, paramName, required)]` attribute for routes that auto-resolve container services. |
-| `Waffle\Commons\Routing\Trait\RequestTrait` | Helpers for extracting routing data from a PSR-7 request (`_controller`, `_route_params`). |
+| `Waffle\Commons\Contracts\Routing\Attribute\Route` | The `#[Route(path, methods, name, priority)]` attribute (defined in `contracts`). |
+| `Waffle\Commons\Routing\Attribute\Argument` | Deprecated since 0.1.0-beta8, removed in 1.0.0-RC1: nothing reads it. An action's signature says what it takes. |
+| `Waffle\Commons\Routing\Trait\RequestTrait` | Deprecated since 0.1.0-beta8, removed in 1.0.0-RC1: no framework class uses it. |
 
 ## 🚀 `#[Route]` attribute — exact signature
 
@@ -56,10 +56,10 @@ From `Waffle\Commons\Contracts\Routing\Attribute\Route` (the attribute lives in 
 final readonly class Route
 {
     /**
-     * @param array<string>        $methods   Allowed HTTP methods. Default ['GET']; empty [] accepts any.
-     * @param array<Argument>|null $arguments
-     * @param int                  $priority Higher matches first. Use negative
-     *                                       values (e.g. -1000) for catch-all routes.
+     * @param list<string>      $methods   Allowed HTTP methods. Default ['GET']; empty [] accepts any.
+     * @param list<object>|null $arguments Deprecated since 0.1.0-beta8, read by nothing; removed in 1.0.0-RC1.
+     * @param int               $priority  Higher matches first. Use negative
+     *                                     values (e.g. -1000) for catch-all routes.
      */
     public function __construct(
         public string $path,
@@ -71,49 +71,33 @@ final readonly class Route
 }
 ```
 
-`Argument` (from `src/Attribute/Argument.php`):
-
-```php
-#[Attribute]
-final class Argument
-{
-    public function __construct(
-        public string $classType,
-        public string $paramName,
-        public bool $required = true,
-    ) {}
-}
-```
+An action's arguments come from its own signature, so `arguments:` has nothing to say: name `priority:` when you pass it.
 
 ## 🚀 Declaring routes on a controller
 
 ```php
-use Waffle\Commons\Contracts\Routing\Attribute\Route;
-use Waffle\Commons\Routing\Attribute\Argument;
 use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use Waffle\Commons\Contracts\Routing\Attribute\Route;
 
+#[Route(path: '/users', name: 'users')]
 final class UserController
 {
-    #[Route(path: '/users/{id}', name: 'users.show')]
-    public function show(ServerRequestInterface $request): ResponseInterface
+    #[Route(path: '/{id}', name: 'show')]                          // GET /users/{id}, named users_show
+    public function show(int $id): ResponseInterface
     {
-        // The {id} placeholder is exposed via $request->getAttribute('_route_params')['id']
+        // The {id} placeholder arrives typed as the signature declares it.
     }
 
-    #[Route(
-        path: '/users',
-        name: 'users.create',
-        arguments: [
-            new Argument(classType: UserRepository::class, paramName: 'repo'),
-        ],
-    )]
-    public function create(ServerRequestInterface $request, UserRepository $repo): ResponseInterface
+    #[Route(path: '', methods: ['POST'], name: 'create')]          // POST /users, named users_create
+    public function create(UserRepository $repo): ResponseInterface
     {
-        // $repo is auto-injected via the container.
+        // $repo comes from the container, by its type.
     }
 }
 ```
+
+The class carries `#[Route]` too: its path and name prefix those of its methods. Without it, a routed method stops the
+boot, and `MissingClassRouteException` names it.
 
 ## 🔎 Matching a request
 
@@ -121,7 +105,7 @@ final class UserController
 use Waffle\Commons\Routing\Router;
 use Waffle\Commons\Container\Container;
 
-$router = new Router(/* …discoverer, cache… */);
+$router = new Router(directory: __DIR__ . '/src/Controller');
 $router->boot($container);
 
 $match = $router->matchRequest($psr7Request);
@@ -139,6 +123,7 @@ $match = $router->matchRequest($psr7Request);
 ```php
 use Waffle\Commons\Contracts\Routing\Attribute\Route;
 
+#[Route(path: '/', name: 'app')]
 final class ArticleController
 {
     #[Route(path: '/articles', methods: ['GET'], name: 'articles.list')]
@@ -156,14 +141,14 @@ final class ArticleController
 
 ## 🐘 PHP 8.5 features used
 
-- `#[Route]`, `#[Argument]` — PHP 8 attribute syntax with PHP 8.5 typed properties.
+- `#[Route]` — PHP 8 attribute syntax with typed, readonly properties.
 - `final` classes throughout.
 - Strongly-typed `MatchedRoute` DTO return from `RouterInterface::matchRequest()` (no loose arrays).
 - Native reflection (`ReflectionClass` / `ReflectionMethod::getAttributes()`) to read `#[Route]` — the old `ReflectionTrait` was removed in Beta-1.
 
 ## 🧭 Architectural boundary (`mago guard`)
 
-An active dependency **perimeter** is enforced on every CI run by `vendor/bin/mago guard` (bundled into `composer mago`; zero baselines). The rules live in [`mago.toml`](./mago.toml) under `[guard.perimeter]` — a forbidden `use` statement fails the build, not a reviewer.
+An active dependency **perimeter** is enforced on every CI run by `composer guard` (bundled into `composer mago`; zero baselines). The rules live in [`mago.toml`](./mago.toml) under `[guard.perimeter]` — a forbidden `use` statement fails the build, not a reviewer.
 
 Production code under `Waffle\Commons\Routing` may depend **only** on:
 

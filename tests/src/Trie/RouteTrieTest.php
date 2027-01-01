@@ -6,18 +6,28 @@ namespace WaffleTests\Commons\Routing\Trie;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UriInterface;
 use Waffle\Commons\Contracts\Routing\Exception\MethodNotAllowedException;
 use Waffle\Commons\Contracts\Routing\Exception\MethodNotAllowedExceptionInterface;
 use Waffle\Commons\Contracts\Routing\MatchedRoute;
+use Waffle\Commons\Routing\Exception\IncompatibleRouteTrieException;
+use Waffle\Commons\Routing\Matching\RoutePattern;
+use Waffle\Commons\Routing\Matching\RouteSelector;
 use Waffle\Commons\Routing\Router;
 use Waffle\Commons\Routing\Trie\RouteTrie;
+use Waffle\Commons\Routing\Trie\SegmentPlaceholder;
 use Waffle\Commons\Routing\Trie\TrieNode;
 use WaffleTests\Commons\Routing\AbstractTestCase as TestCase;
+use WaffleTests\Commons\Routing\Helper\RouteSeeder;
 
 #[CoversClass(RouteTrie::class)]
 #[CoversClass(TrieNode::class)]
+#[CoversClass(RoutePattern::class)]
+#[CoversClass(RouteSelector::class)]
+#[CoversClass(SegmentPlaceholder::class)]
+#[CoversClass(IncompatibleRouteTrieException::class)]
 final class RouteTrieTest extends TestCase
 {
     /**
@@ -447,8 +457,7 @@ final class RouteTrieTest extends TestCase
      */
     private function sequentialMatchWith(array $routes, string $method, string $path): mixed
     {
-        $router = new Router(directory: false);
-        $router->routes = $routes;
+        $router = RouteSeeder::seed(new Router(directory: false), $routes);
 
         $uri = $this->createStub(UriInterface::class);
         $uri->method('getPath')->willReturn($path);
@@ -465,8 +474,13 @@ final class RouteTrieTest extends TestCase
         return $matched === null ? null : [$matched->name, $matched->params];
     }
 
+    /** @deprecated since 0.1.0-beta8: tests the deprecated export of the trie; removed with it in 1.0.0-RC1 */
+    #[IgnoreDeprecations]
     public function testSerializeRoundTripPreservesResolution(): void
     {
+        $this->expectUserDeprecationMessageMatches('/RouteTrie::toArray\(\) is deprecated since 0\.1\.0-beta8/');
+        $this->expectUserDeprecationMessageMatches('/RouteTrie::fromArray\(\) is deprecated since 0\.1\.0-beta8/');
+
         $original = $this->trie();
         $rehydrated = RouteTrie::fromArray($original->toArray());
 
@@ -478,40 +492,67 @@ final class RouteTrieTest extends TestCase
     }
 
     /**
-     * A stale or hand-rolled artifact must not smuggle malformed entries into the
-     * matcher: {@see TrieNode::fromArray()} drops any route entry that is not a
-     * `{order: int, route: MatchedRoute}` pair, any non-array static child, and
-     * an array-less node — leaving an empty trie that resolves to null.
+     * The AOT cycle: the artifact goes through `serialize()` + `unserialize()` (the
+     * build step's cache format) and resolves exactly like the original trie.
+     *
+     * @deprecated since 0.1.0-beta8: tests the deprecated export of the trie; removed with it in 1.0.0-RC1
      */
-    public function testFromArrayDropsMalformedEntries(): void
+    #[IgnoreDeprecations]
+    public function testSerializedArtifactRoundTrips(): void
     {
-        $valid = new MatchedRoute(
-            className: 'App\\Controller\\X',
-            method: 'ok',
-            arguments: [],
-            path: '/ok',
-            name: 'ok_route',
-            methods: ['GET'],
-        );
+        $original = $this->trie();
+        $thawed = unserialize(serialize($original->toArray()));
+        static::assertIsArray($thawed);
 
-        $rehydrated = RouteTrie::fromArray([
-            'routes' => [
-                'not-an-array', // dropped: not an array entry
-                ['order' => 'nope', 'route' => $valid], // dropped: order is not an int
-                ['order' => 0, 'route' => 'not-a-route'], // dropped: route is not a MatchedRoute
-            ],
-            'static' => [
-                'broken' => 'not-an-array', // dropped: child is not an array
-                'ok' => ['routes' => [['order' => 0, 'route' => $valid]]],
-            ],
-            'dynamic' => null,
-            'catchall' => null,
-        ]);
+        $rehydrated = RouteTrie::fromArray($thawed);
+        foreach ($this->equivalenceProbes() as [$method, $path]) {
+            static::assertSame(
+                $this->safeMatch($original, $method, $path),
+                $this->safeMatch($rehydrated, $method, $path),
+                sprintf('serialised round-trip diverged for %s %s', $method, $path),
+            );
+        }
+    }
 
-        // Every root route entry was malformed → no root match.
-        static::assertNull($rehydrated->match('GET', '/'));
-        // The malformed static child was dropped; the well-formed one survives.
-        static::assertSame('ok_route', $rehydrated->match('GET', '/ok')?->name);
+    /** @deprecated since 0.1.0-beta8: tests the deprecated export of the trie; removed with it in 1.0.0-RC1 */
+    #[IgnoreDeprecations]
+    public function testFromArrayRefusesAnArtifactWithoutRoot(): void
+    {
+        $this->expectUserDeprecationMessageMatches('/RouteTrie::FORMAT is deprecated since 0\.1\.0-beta8/');
+
+        static::assertFalse(RouteTrie::isCompatible(['format' => RouteTrie::FORMAT, 'root' => 'not-a-node']));
+
+        $this->expectException(IncompatibleRouteTrieException::class);
+        $this->expectExceptionMessage('Route trie artifact (format 2) is malformed: its root is not a trie node.');
+        RouteTrie::fromArray(['format' => RouteTrie::FORMAT]);
+    }
+
+    /**
+     * An artifact written in another trie layout (an older build) is refused, never
+     * read as an empty or partial tree.
+     *
+     * @deprecated since 0.1.0-beta8: tests the deprecated export of the trie; removed with it in 1.0.0-RC1
+     */
+    #[IgnoreDeprecations]
+    public function testFromArrayRefusesAnotherFormat(): void
+    {
+        $this->expectUserDeprecationMessageMatches('/RouteTrie::isCompatible\(\) is deprecated since 0\.1\.0-beta8/');
+
+        static::assertFalse(RouteTrie::isCompatible(['routes' => [], 'dynamic' => null, 'catchall' => null]));
+        static::assertTrue(RouteTrie::isCompatible($this->trie()->toArray()));
+
+        $this->expectException(IncompatibleRouteTrieException::class);
+        $this->expectExceptionMessage('Route trie artifact has format 1; this build reads format 2.');
+        RouteTrie::fromArray(['format' => 1]);
+    }
+
+    /** @deprecated since 0.1.0-beta8: tests the deprecated export of the trie; removed with it in 1.0.0-RC1 */
+    #[IgnoreDeprecations]
+    public function testFromArrayRefusesAnArtifactWithoutFormat(): void
+    {
+        $this->expectException(IncompatibleRouteTrieException::class);
+        $this->expectExceptionMessage('Route trie artifact has format none; this build reads format 2.');
+        RouteTrie::fromArray(['routes' => []]);
     }
 
     /**
@@ -584,8 +625,7 @@ final class RouteTrieTest extends TestCase
      */
     private function sequentialMatch(string $method, string $path): mixed
     {
-        $router = new Router(directory: false);
-        $router->routes = $this->sortedFixtures();
+        $router = RouteSeeder::seed(new Router(directory: false), $this->sortedFixtures());
 
         $uri = $this->createStub(UriInterface::class);
         $uri->method('getPath')->willReturn($path);

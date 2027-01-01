@@ -9,12 +9,17 @@ use ReflectionMethod;
 use ReflectionNamedType;
 use Waffle\Commons\Contracts\Routing\Attribute\Route;
 use Waffle\Commons\Contracts\Routing\MatchedRoute;
+use Waffle\Commons\Routing\Exception\DuplicateRouteException;
+use Waffle\Commons\Routing\Exception\MissingClassRouteException;
 
 final readonly class RouteParser
 {
     /**
      * @param class-string $controllerClass
      * @return list<MatchedRoute>
+     *
+     * @throws DuplicateRouteException    when two methods declare the same path and an overlapping method
+     * @throws MissingClassRouteException when a method declares a route and the class does not
      */
     public function parse(string $controllerClass): array
     {
@@ -30,10 +35,11 @@ final readonly class RouteParser
             return [];
         }
 
-        // Check if the class has the #[Route] attribute.
-        // If not, it's not a controller we care about.
+        // A class without #[Route] is not a controller, unless one of its methods says otherwise.
         $attributes = $reflection->getAttributes(Route::class);
         if ($attributes === []) {
+            self::assertNoLostRoute($reflection);
+
             return [];
         }
 
@@ -52,9 +58,39 @@ final readonly class RouteParser
     }
 
     /**
-     * @param class-string       $file
-     * @param list<MatchedRoute> $routes
+     * Refuses a class without `#[Route]` when one of its methods carries it.
+     *
+     * @template T of object
+     * @param ReflectionClass<T> $controller
+     *
+     * @throws MissingClassRouteException
      */
+    private static function assertNoLostRoute(ReflectionClass $controller): void
+    {
+        $lost = array_find(
+            $controller->getMethods(),
+            static fn(ReflectionMethod $method): bool => (
+                $method->getAttributes(Route::class) !== []
+                && !self::isServedByItsOwnClass($method)
+            ),
+        );
+
+        if ($lost !== null) {
+            throw MissingClassRouteException::forMethod($controller->getName(), $lost->getName());
+        }
+    }
+
+    /**
+     * True for a method inherited from a controller that serves its own routes: the class that extends it has
+     * nothing to declare, and a `#[Route]` there would only declare the same routes twice.
+     */
+    private static function isServedByItsOwnClass(ReflectionMethod $method): bool
+    {
+        $declaring = $method->getDeclaringClass();
+
+        return !$declaring->isAbstract() && $declaring->getAttributes(Route::class) !== [];
+    }
+
     /**
      * Creates a matching route from the reflection of a controller method.
      *
@@ -62,6 +98,8 @@ final readonly class RouteParser
      * @param Route $classRoute
      * @param ReflectionMethod $method
      * @param list<MatchedRoute> $routes
+     *
+     * @throws DuplicateRouteException when an earlier method declares the same path and an overlapping method
      */
     private function createRoute(
         string $file,
@@ -95,18 +133,13 @@ final readonly class RouteParser
         // duplicates so the matching hot path and the Allow header operate on clean data.
         $methods = array_values(array_unique(array_map('strtoupper', $route->methods)));
 
-        // Validate duplicates, taking into account overloaded HTTP methods
-        if ($this->isRouteRegistered($path, $methods, $routes)) {
-            return null;
-        }
-
         // Method-level priority always wins. The class-level value is the default for
         // methods that don't override it (consistent with how `path` concatenation
         // already inherits from the class-level Route). Defaults to 0 when neither
         // declares it explicitly.
         $priority = $route->priority !== 0 ? $route->priority : $classRoute->priority;
 
-        return new MatchedRoute(
+        $created = new MatchedRoute(
             className: $file,
             method: $method->getName(),
             arguments: $this->extractParameters($method),
@@ -115,6 +148,9 @@ final readonly class RouteParser
             priority: $priority,
             methods: $methods,
         );
+        $this->assertUnique($created, $routes);
+
+        return $created;
     }
 
     /**
@@ -135,31 +171,29 @@ final readonly class RouteParser
     }
 
     /**
-     * Checks if a route with the same path and overlapping HTTP methods is already registered.
+     * Refuses a route whose path is already registered for an overlapping set of
+     * HTTP methods (a route with no methods accepts all of them): the later one
+     * could never be reached.
      *
-     * @param string $path The route path.
-     * @param array<string> $methods HTTP methods of the route currently being parsed.
-     * @param list<MatchedRoute> $routes List of already registered routes.
+     * @param list<MatchedRoute> $registered
+     *
+     * @throws DuplicateRouteException
      */
-    private function isRouteRegistered(string $path, array $methods, array $routes): bool
+    public function assertUnique(MatchedRoute $route, array $registered): void
     {
-        foreach ($routes as $route) {
-            if ($route->path !== $path) {
+        $methods = array_map('strtoupper', $route->methods);
+        foreach ($registered as $existing) {
+            if ($existing->path !== $route->path) {
                 continue;
             }
 
-            // If either accepts all methods (empty array), it is a duplicate conflict
-            if ($route->methods === [] || $methods === []) {
-                return true;
-            }
-
-            // If there is an intersection between allowed methods, it is a duplicate
-            $intersect = array_intersect(array_map('strtoupper', $route->methods), array_map('strtoupper', $methods));
-
-            if ($intersect !== []) {
-                return true;
+            if (
+                $existing->methods === []
+                || $methods === []
+                || array_intersect(array_map('strtoupper', $existing->methods), $methods) !== []
+            ) {
+                throw DuplicateRouteException::between($existing, $route);
             }
         }
-        return false;
     }
 }

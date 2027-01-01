@@ -132,6 +132,22 @@ final class ControllerFinderTest extends TestCase
         static::assertContains('FinderTest\SomeService', $results); // Service should be included for now
     }
 
+    /**
+     * Only files ending in `.php` are parsed: a backup or a `.php.txt` note holding
+     * a class declaration is not a controller.
+     */
+    public function testFindSkipsFilesThatOnlyContainThePhpExtension(): void
+    {
+        file_put_contents($this->tempDir . '/Real.php', "<?php\n\nnamespace FinderTest;\n\nfinal class Real {}\n");
+        file_put_contents($this->tempDir . '/Old.php.bak', "<?php\n\nnamespace FinderTest;\n\nfinal class Old {}\n");
+        file_put_contents(
+            $this->tempDir . '/Notes.php.txt',
+            "<?php\n\nnamespace FinderTest;\n\nfinal class Notes {}\n",
+        );
+
+        static::assertSame(['FinderTest\\Real'], $this->finder->find($this->tempDir));
+    }
+
     public function testScanIgnoresDotFiles(): void
     {
         // Create a file starting with a dot

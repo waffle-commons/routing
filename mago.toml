@@ -90,7 +90,7 @@ assert-description = { enabled = false }
 tagged-todo = { enabled = false }
 cyclomatic-complexity = { enabled = true, threshold = 50 }
 too-many-methods = { enabled = false }
-kan-defect = { enabled = false }
+kan-defect = { enabled = true }
 halstead = { enabled = false }
 prefer-arrow-function = { enabled = false }
 no-redundant-nullsafe = { enabled = false }

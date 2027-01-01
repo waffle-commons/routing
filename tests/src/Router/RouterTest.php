@@ -4,22 +4,27 @@ declare(strict_types=1);
 
 namespace WaffleTests\Commons\Routing\Router;
 
-use DateInterval;
+use IgorPhp\IgorBundle\Attribute\WorkerSafe;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UriInterface;
-use Waffle\Commons\Contracts\Cache\CacheInterface;
+use ReflectionProperty;
 use Waffle\Commons\Contracts\Container\ContainerInterface;
 use Waffle\Commons\Contracts\Routing\MatchedRoute;
 use Waffle\Commons\Contracts\Security\SecurityInterface;
+use Waffle\Commons\Routing\Matching\RoutePattern;
+use Waffle\Commons\Routing\Matching\RouteSelector;
 use Waffle\Commons\Routing\Router;
 use WaffleTests\Commons\Routing\AbstractTestCase as TestCase;
 use WaffleTests\Commons\Routing\Helper\Controller\CatchAllController;
 use WaffleTests\Commons\Routing\Helper\Controller\TempController;
 use WaffleTests\Commons\Routing\Helper\MockContainer;
+use WaffleTests\Commons\Routing\Helper\RouteSeeder;
 
 #[CoversClass(Router::class)]
+#[CoversClass(RoutePattern::class)]
+#[CoversClass(RouteSelector::class)]
 final class RouterTest extends TestCase
 {
     private Router $router;
@@ -51,13 +56,18 @@ final class RouterTest extends TestCase
         parent::tearDown();
     }
 
+    public function testTheRouteListIsReadOnlyFromOutside(): void
+    {
+        static::assertTrue(new ReflectionProperty(Router::class, 'routes')->isPrivateSet());
+    }
+
     public function testRegisterRoutesDiscoversAndBuildsRoutes(): void
     {
         // We need a container for boot
         $this->router->boot(container: $this->container);
 
         static::assertNotEmpty($this->router->routes);
-        static::assertCount(13, $this->router->routes);
+        static::assertCount(12, $this->router->routes);
 
         $foundRoute = false;
         foreach ($this->router->routes as $route) {
@@ -150,44 +160,32 @@ final class RouterTest extends TestCase
         static::assertNull($matchingRoute);
     }
 
-    public function testBootDiscoversAndPersistsRoutesIntoCache(): void
+    /**
+     * The deprecated `directory` and `files` properties are initialised and carry
+     * no pass-through hook: reading `directory` used to throw because the
+     * constructor never set it.
+     */
+    public function testDeprecatedDiscoveryPropertiesAreInitialisedPlainProperties(): void
     {
-        $cache = $this->makeStubCache();
-        $router = new Router(directory: 'tests/src/Helper/Controller', cache: $cache);
+        $router = new Router(directory: '/srv/app/Controller');
 
-        $router->boot(container: $this->container);
+        $directory = new \ReflectionProperty(Router::class, 'directory');
+        $files = new \ReflectionProperty(Router::class, 'files');
 
-        static::assertNotEmpty($router->routes);
-        // Boot must have written the discovered table through the PSR-16 set() path.
-        static::assertTrue($cache->has('waffle.routes.discovered'));
-        static::assertSame($router->routes, $cache->get('waffle.routes.discovered'));
+        static::assertSame('/srv/app/Controller', $directory->getValue($router));
+        static::assertFalse($files->getValue($router));
+        static::assertFalse($directory->hasHooks());
+        static::assertFalse($files->hasHooks());
     }
 
-    public function testBootHydratesFromCacheAndSkipsDiscovery(): void
+    public function testRouteTableIsAPlainPublicList(): void
     {
-        $expected = $this->provideRoutesList();
-        $cache = $this->makeStubCache(seed: ['waffle.routes.discovered' => $expected]);
+        $routes = new \ReflectionProperty(Router::class, 'routes');
 
-        // Directory points nowhere — proves discovery is not run when the cache is warm.
-        $router = new Router(directory: __DIR__ . '/NonExistentDirectory', cache: $cache);
-        $router->boot(container: $this->container);
-
-        static::assertSame($expected, $router->routes);
-    }
-
-    public function testBootRejectsLegacyArrayShapedCachePayloadAndRediscovers(): void
-    {
-        // A pre-DTO cache entry must NOT be used as-is — the router falls back to discovery.
-        $legacy = [
-            ['classname' => 'X', 'method' => 'y', 'arguments' => [], 'path' => '/x', 'name' => 'x'],
-        ];
-        $cache = $this->makeStubCache(seed: ['waffle.routes.discovered' => $legacy]);
-
-        $router = new Router(directory: 'tests/src/Helper/Controller', cache: $cache);
-        $router->boot(container: $this->container);
-
-        static::assertNotEmpty($router->routes);
-        static::assertContainsOnlyInstancesOf(MatchedRoute::class, $router->routes);
+        static::assertTrue($routes->isPublic());
+        static::assertSame('array', (string) $routes->getType());
+        static::assertFalse($routes->hasHooks());
+        static::assertSame([], $routes->getValue(new Router(directory: false)));
     }
 
     public function testRouterHandlesNonExistentDirectoryGracefully(): void
@@ -250,24 +248,6 @@ final class RouterTest extends TestCase
         static::assertSame(['anything' => 'something-unmatched'], $catchAll->params);
     }
 
-    public function testCachedRoutePayloadPreservesPrioritySortOrder(): void
-    {
-        // First boot: discovery + sort + cache write.
-        $cache = $this->makeStubCache();
-        $router = new Router(directory: 'tests/src/Helper/Controller', cache: $cache);
-        $router->boot(container: $this->container);
-
-        $writtenPriorities = array_map(static fn(MatchedRoute $r): int => $r->priority, $router->routes);
-
-        // Second boot: cache hit short-circuits discovery; verify the rehydrated
-        // collection is byte-for-byte identical (i.e. sorting was preserved).
-        $router2 = new Router(directory: __DIR__ . '/NonExistentDirectory', cache: $cache);
-        $router2->boot(container: $this->container);
-
-        $hydratedPriorities = array_map(static fn(MatchedRoute $r): int => $r->priority, $router2->routes);
-        static::assertSame($writtenPriorities, $hydratedPriorities);
-    }
-
     public function testGetRoutesReturnsTheDiscoveredRouteCollection(): void
     {
         $this->router->boot(container: $this->container);
@@ -302,9 +282,7 @@ final class RouterTest extends TestCase
                 priority: -1000,
             ),
         ];
-        $cache = $this->makeStubCache(seed: ['waffle.routes.discovered' => $routes]);
-        $router = new Router(directory: __DIR__ . '/NonExistentDirectory', cache: $cache);
-        $router->boot(container: $this->container);
+        $router = RouteSeeder::seed(new Router(directory: false), $routes);
 
         // The specific high-priority route still wins on its exact path.
         static::assertSame('api_health', $this->matchPath($router, '/api/health')?->name);
@@ -327,9 +305,7 @@ final class RouterTest extends TestCase
                 name: 'files_show',
             ),
         ];
-        $cache = $this->makeStubCache(seed: ['waffle.routes.discovered' => $routes]);
-        $router = new Router(directory: __DIR__ . '/NonExistentDirectory', cache: $cache);
-        $router->boot(container: $this->container);
+        $router = RouteSeeder::seed(new Router(directory: false), $routes);
 
         $matched = $this->matchPath($router, '/files/123');
         static::assertNotNull($matched);
@@ -350,9 +326,7 @@ final class RouterTest extends TestCase
                 name: 'health_json',
             ),
         ];
-        $cache = $this->makeStubCache(seed: ['waffle.routes.discovered' => $routes]);
-        $router = new Router(directory: __DIR__ . '/NonExistentDirectory', cache: $cache);
-        $router->boot(container: $this->container);
+        $router = RouteSeeder::seed(new Router(directory: false), $routes);
 
         static::assertSame('health_json', $this->matchPath($router, '/health.json')?->name);
         // The '.' must be a literal, not a regex wildcard.
@@ -367,128 +341,6 @@ final class RouterTest extends TestCase
         $request->method('getUri')->willReturn($uri);
 
         return $router->matchRequest($request);
-    }
-
-    /**
-     * @param array<string, mixed> $seed
-     */
-    private function makeStubCache(array $seed = []): CacheInterface
-    {
-        return new class($seed) implements CacheInterface {
-            /** @var array<string, mixed> */
-            private array $store;
-
-            /** @param array<string, mixed> $seed */
-            public function __construct(array $seed)
-            {
-                $this->store = $seed;
-            }
-
-            #[\Override]
-            public function get(string $key, mixed $default = null): mixed
-            {
-                return $this->store[$key] ?? $default;
-            }
-
-            #[\Override]
-            public function set(string $key, mixed $value, int|DateInterval|null $ttl = null): bool
-            {
-                $this->store[$key] = $value;
-                return true;
-            }
-
-            #[\Override]
-            public function delete(string $key): bool
-            {
-                unset($this->store[$key]);
-                return true;
-            }
-
-            #[\Override]
-            public function clear(): bool
-            {
-                $this->store = [];
-                return true;
-            }
-
-            #[\Override]
-            public function getMultiple(iterable $keys, mixed $default = null): iterable
-            {
-                $out = [];
-                foreach ($keys as $k) {
-                    $out[$k] = $this->store[$k] ?? $default;
-                }
-                return $out;
-            }
-
-            #[\Override]
-            public function setMultiple(iterable $values, int|DateInterval|null $ttl = null): bool
-            {
-                foreach ($values as $k => $v) {
-                    $this->store[(string) $k] = $v;
-                }
-                return true;
-            }
-
-            #[\Override]
-            public function deleteMultiple(iterable $keys): bool
-            {
-                foreach ($keys as $k) {
-                    unset($this->store[$k]);
-                }
-                return true;
-            }
-
-            #[\Override]
-            public function has(string $key): bool
-            {
-                return array_key_exists($key, $this->store);
-            }
-        };
-    }
-
-    /**
-     * @return list<MatchedRoute>
-     */
-    private function provideRoutesList(): array
-    {
-        return [
-            new MatchedRoute(
-                className: 'WaffleTests\\Commons\\Routing\\Helper\\Controller\\TempController',
-                method: 'list',
-                arguments: [],
-                path: '/users',
-                name: 'user_users_list',
-            ),
-            new MatchedRoute(
-                className: 'WaffleTests\\Commons\\Routing\\Helper\\Controller\\TempController',
-                method: 'show',
-                arguments: ['id' => 'int'],
-                path: '/users/{id}',
-                name: 'user_users_show',
-            ),
-            new MatchedRoute(
-                className: 'WaffleTests\\Commons\\Routing\\Helper\\Controller\\TempController',
-                method: 'details',
-                arguments: ['id' => 'int', 'slug' => 'string'],
-                path: '/users/{id}/{slug}',
-                name: 'user_users_details',
-            ),
-            new MatchedRoute(
-                className: 'WaffleTests\\Commons\\Routing\\Helper\\Controller\\TempController',
-                method: 'profile',
-                arguments: [],
-                path: '/users/profile/view',
-                name: 'user_users_profile_view',
-            ),
-            new MatchedRoute(
-                className: 'WaffleTests\\Commons\\Routing\\Helper\\Controller\\TempController',
-                method: 'throwError',
-                arguments: [],
-                path: '/trigger-error',
-                name: 'user_trigger_error',
-            ),
-        ];
     }
 
     public function testMatchRequestWithHttpMethodFilteringAndOverloading(): void
@@ -513,7 +365,7 @@ final class RouterTest extends TestCase
             methods: ['POST'],
         );
 
-        $this->router->routes = [$routeGet, $routePost];
+        RouteSeeder::seed($this->router, [$routeGet, $routePost]);
 
         // 1. Exact match on GET
         $uriGet = $this->createStub(UriInterface::class);
@@ -568,7 +420,7 @@ final class RouterTest extends TestCase
     public function testHeadRequestMatchesGetRoute(): void
     {
         // RFC 7231 §4.3.2: a resource that serves GET also serves HEAD.
-        $this->router->routes = [
+        RouteSeeder::seed($this->router, [
             new MatchedRoute(
                 className: 'App\\Controller\\TestController',
                 method: 'get',
@@ -577,7 +429,7 @@ final class RouterTest extends TestCase
                 name: 'items_get',
                 methods: ['GET'],
             ),
-        ];
+        ]);
 
         $match = $this->matchWithMethod('/items', 'HEAD');
 
@@ -587,7 +439,7 @@ final class RouterTest extends TestCase
 
     public function testHeadRequestDoesNotMatchPostOnlyRoute(): void
     {
-        $this->router->routes = [
+        RouteSeeder::seed($this->router, [
             new MatchedRoute(
                 className: 'App\\Controller\\TestController',
                 method: 'create',
@@ -596,7 +448,7 @@ final class RouterTest extends TestCase
                 name: 'items_create',
                 methods: ['POST'],
             ),
-        ];
+        ]);
 
         try {
             $this->matchWithMethod('/items', 'HEAD');
@@ -611,7 +463,7 @@ final class RouterTest extends TestCase
     {
         // Declared deliberately out of alphabetical order and across two overloaded
         // routes to prove merge + dedupe + augmentation (HEAD from GET, OPTIONS) + sort.
-        $this->router->routes = [
+        RouteSeeder::seed($this->router, [
             new MatchedRoute(
                 className: 'App\\Controller\\TestController',
                 method: 'create',
@@ -628,7 +480,7 @@ final class RouterTest extends TestCase
                 name: 'items_read',
                 methods: ['GET', 'DELETE'],
             ),
-        ];
+        ]);
 
         try {
             $this->matchWithMethod('/items', 'PATCH');
@@ -644,7 +496,7 @@ final class RouterTest extends TestCase
         // The compile-once PCRE cache is a property of the sequential fallback
         // matcher (AOT-02: when a trie is present, matching bypasses it entirely).
         // Seed the routes directly so no trie is built, exercising the loop.
-        $this->router->routes = [
+        RouteSeeder::seed($this->router, [
             new MatchedRoute(
                 className: 'App\\Controller\\TestController',
                 method: 'list',
@@ -653,7 +505,7 @@ final class RouterTest extends TestCase
                 name: 'users_list',
                 methods: ['GET'],
             ),
-        ];
+        ]);
 
         // Before any match the compile-once cache is empty.
         $cache = new \ReflectionProperty(Router::class, 'compiledPatterns');
@@ -676,5 +528,14 @@ final class RouterTest extends TestCase
         $request->method('getMethod')->willReturn($method);
 
         return $this->router->matchRequest($request);
+    }
+
+    public function testTheDeprecatedPropertiesPassTheComplianceScanSoAContainerMayShareTheRouter(): void
+    {
+        // A container locks on every boot (D-076), and its dev-mode compliance scan (DIAG-02)
+        // refuses a shared service's mutable property: the constructor sets the directory once,
+        // and nothing writes the file list, always false.
+        static::assertTrue(new ReflectionProperty(Router::class, 'directory')->isReadOnly());
+        static::assertCount(1, new ReflectionProperty(Router::class, 'files')->getAttributes(WorkerSafe::class));
     }
 }

@@ -58,21 +58,18 @@ final readonly class ControllerFinder
             $file = $directory . DIRECTORY_SEPARATOR . $path;
 
             if (is_dir(filename: $file)) {
-                foreach ($this->scan(directory: $file) as $nested) {
-                    if (!is_string($nested)) {
-                        continue;
-                    }
-                    $files[] = $nested;
-                }
+                array_push($files, ...$this->scan(directory: $file));
                 continue;
             }
 
-            if (is_string($path) && str_contains($path, Constant::PHPEXT)) {
-                $className = $this->parser->className(path: $file);
-                // Only add if a valid class name was found
-                if ($className !== Constant::EMPTY_STRING && is_string($className)) {
-                    $files[] = $className;
-                }
+            if (!str_ends_with($path, Constant::PHPEXT)) {
+                continue;
+            }
+
+            $className = $this->parser->className(path: $file);
+            // Only add if a valid class name was found
+            if ($className !== Constant::EMPTY_STRING) {
+                $files[] = $className;
             }
         }
 

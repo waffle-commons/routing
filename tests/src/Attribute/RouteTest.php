@@ -8,6 +8,7 @@ use Waffle\Commons\Contracts\Routing\Attribute\Route;
 use Waffle\Commons\Routing\Attribute\Argument;
 use WaffleTests\Commons\Routing\AbstractTestCase as TestCase;
 
+/** @deprecated since 0.1.0-beta8: tests the deprecated Route::$arguments and Argument (B15); removed with them in 1.0.0-RC1 */
 final class RouteTest extends TestCase
 {
     public function testConstructorWithAllParameters(): void

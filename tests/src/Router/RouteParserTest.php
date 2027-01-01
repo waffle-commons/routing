@@ -6,15 +6,24 @@ namespace WaffleTests\Commons\Routing\Router;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use Waffle\Commons\Contracts\Routing\MatchedRoute;
+use Waffle\Commons\Routing\Exception\DuplicateRouteException;
+use Waffle\Commons\Routing\Exception\MissingClassRouteException;
 use Waffle\Commons\Routing\RouteParser;
 use WaffleTests\Commons\Routing\AbstractTestCase as TestCase;
+use WaffleTests\Commons\Routing\Helper\Conflict\DuplicateRouteController;
 use WaffleTests\Commons\Routing\Helper\Controller\AbstractUninstantiable;
 use WaffleTests\Commons\Routing\Helper\Controller\ComplexParametersController;
-use WaffleTests\Commons\Routing\Helper\Controller\DuplicateRouteController;
 use WaffleTests\Commons\Routing\Helper\Controller\NoRouteController;
 use WaffleTests\Commons\Routing\Helper\Controller\PathConcatenationController;
+use WaffleTests\Commons\Routing\Helper\Extended\BaseController;
+use WaffleTests\Commons\Routing\Helper\Extended\ChildController;
+use WaffleTests\Commons\Routing\Helper\Orphan\AbstractCrudController;
+use WaffleTests\Commons\Routing\Helper\Orphan\InheritingController;
+use WaffleTests\Commons\Routing\Helper\Orphan\OrphanRouteController;
 
 #[CoversClass(RouteParser::class)]
+#[CoversClass(DuplicateRouteException::class)]
+#[CoversClass(MissingClassRouteException::class)]
 final class RouteParserTest extends TestCase
 {
     public function testParseReturnsEmptyIfClassDoesNotExist(): void
@@ -35,18 +44,42 @@ final class RouteParserTest extends TestCase
         static::assertEmpty($routes);
     }
 
-    public function testParseIgnoresDuplicateRoutes(): void
+    public function testParseRefusesTwoRoutesWithTheSamePathAndMethod(): void
     {
         $parser = new RouteParser();
-        $routes = $parser->parse(DuplicateRouteController::class);
 
-        // Assert
-        // DuplicateRouteController has 2 methods pointing to '/duplicate',
-        // so only the first one should be registered.
-        static::assertCount(1, $routes, 'Duplicate routes should be filtered out.');
-        $first = $routes[0] ?? null;
-        static::assertInstanceOf(MatchedRoute::class, $first);
-        static::assertSame('default_first_method', $first->name);
+        $this->expectException(DuplicateRouteException::class);
+        $this->expectExceptionMessage(sprintf(
+            'Route conflict: %1$s::second() declares GET /duplicate-test/same-path, already declared by %1$s::first().',
+            DuplicateRouteController::class,
+        ));
+        $parser->parse(DuplicateRouteController::class);
+    }
+
+    public function testParseRefusesARouteWhoseClassDeclaresNone(): void
+    {
+        $this->expectException(MissingClassRouteException::class);
+        $this->expectExceptionMessage(sprintf(
+            '%1$s::show() declares #[Route], but %1$s does not, so the route would never be served. '
+            . "Add #[Route('/')] to the class, or a path prefix of your choice.",
+            OrphanRouteController::class,
+        ));
+        new RouteParser()->parse(OrphanRouteController::class);
+    }
+
+    public function testParseRefusesARouteInheritedFromAnAbstractClassWithoutAPrefix(): void
+    {
+        static::assertSame([], new RouteParser()->parse(AbstractCrudController::class));
+
+        $this->expectException(MissingClassRouteException::class);
+        $this->expectExceptionMessage(InheritingController::class . '::list() declares #[Route]');
+        new RouteParser()->parse(InheritingController::class);
+    }
+
+    public function testParseIgnoresAChildOfAControllerThatServesItsOwnRoutes(): void
+    {
+        static::assertCount(1, new RouteParser()->parse(BaseController::class));
+        static::assertSame([], new RouteParser()->parse(ChildController::class));
     }
 
     public function testParseReturnsEmptyIfClassHasNoRouteAttribute(): void

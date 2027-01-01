@@ -5,6 +5,52 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Released in lockstep with the Waffle Commons umbrella tag.
 
+## [Unreleased]
+
+### Security
+- S-B1-02 (MEDIUM, queue).
+- S-B1-07 (LOW, queue).
+- S-B1-08 (LOW, queue).
+- S-A03-04 (LOW, routing).
+- Second audit, S-A08-01 (MEDIUM, routing).
+- Second audit, S-A03-01 (MEDIUM, skeleton).
+
+### Fixed
+- `Router::$directory`, deprecated, is `readonly`, and `Router::$files`, deprecated and always `false`,
+  carries `#[WorkerSafe]`: a container's dev-mode compliance scan (DIAG-02, live on every boot since
+  D-076) refused a router registered as a shared instance.
+- M-http-10.
+- M-http-08: the routing classes drop under Mago's kan-defect threshold (Router was 2.65, RouteTrie 2.44): matching, the 405 and the Allow set live in one place, the trie artifact serialises its nodes instead of re-narrowing a nested array, and `mago.toml` now enables `kan-defect` so the score cannot climb back.
+- M-http-08 (artifact checks): `RouteTrie::fromArray()` checks every node of a format-2 artifact and throws `IncompatibleRouteTrieException` naming what is malformed; `isCompatible()` refuses such an artifact.
+- M-http-14: route discovery throws `DuplicateRouteException`, naming both handlers, when two methods (of one controller or of two) declare the same path for an overlapping HTTP method; the second route used to be dropped silently.
+- M-http-13: `Router::$directory` is now set by the constructor (reading it threw) and, with `Router::$files` and `Router::$routes`, loses its pass-through hook.
+- M-http-16: `ControllerFinder` parses only files ending in `.php` (a `.php.bak` was parsed), and `RouteDiscoverer` scans the directory in `discover()` instead of its constructor; `RequestTrait::getPathUri()` splits on `/` instead of `DIRECTORY_SEPARATOR`.
+- M-http-03 (routing half): `Router` no longer narrows a cached route table through a `mixed` docblock: it no longer reads one (see Changed).
+- M-http-19: `TrieNode` declares its boot-time worker-safety exception once, on the class, instead of on each field.
+
+### Deprecated
+- `RouteTrie::toArray()`, `fromArray()`, `isCompatible()` and `FORMAT`, with the native `#[\Deprecated]` attribute, and `IncompatibleRouteTrieException`: no router reads an exported trie, `RouteTrie::build()` makes one from the routes. Removed in 1.0.0-RC1, with console's `route:compile`.
+- The `$cache` argument of `Router::__construct()`, not used any more (see Changed); removed in 1.0.0-RC1. Drop it, and name the argument after it: `new Router($directory, tracer: $tracer)`.
+- `Attribute\Argument`: `#[Route]` no longer takes `arguments:` (D-134), its only use; a route's values come from its path and the action's parameters. Removed in 1.0.0-RC1.
+- M-http-13: `Router::$directory` and `Router::$files`, read by nothing; removed in 1.0.0-RC1.
+- M-http-16: `Trait\RequestTrait` and its only method, `getPathUri()`, used by nothing: the trait carries the native `#[\Deprecated]` attribute, so a class that uses it is told when it loads. Removed in 1.0.0-RC1.
+- M-http-16: the `$_container` parameter of `RouteDiscoverer::discover()`, not used; removed in 1.0.0-RC1.
+
+### Changed
+- **A method that carries `#[Route]` in a class that does not stops the boot.** Discovery ignored it without a word, and
+  its path answered 404. It now throws `MissingClassRouteException`, which names the method: add `#[Route('/')]` to the
+  class, or a path prefix. An abstract class is left alone, and so is a class that extends a controller which already
+  serves these routes.
+- `Router::$routes` is `public private(set)`: read it, or call `getRoutes()`; writing it from outside throws. Routes come from `boot()` only.
+- **The router reads its routes from the code at every boot, and no longer uses the PSR-16 cache.** A worker needs no cache backend to learn its routes, a deployment needs no `cache:clear` for them, and the `waffle.routes.*` keys earlier versions wrote are ignored. Reading the attributes again costs a few milliseconds per worker start: a cache hit already loaded every controller class.
+- **The 0.1.0-beta8 routing contracts (FRZ-01).** `MatchedRoute::$arguments` is the parameter-name to type-name map the contract now types (`array<string, string>`, D-137). `DuplicateRouteException` and `IncompatibleRouteTrieException` implement contracts' root `WaffleExceptionInterface` (FRZ-03).
+- **Breaking:** requires PHP `^8.5.14` (was `^8.5`), the security release of December 2026.
+- CI: TruffleHog v3.100.1 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.
+- Development dependencies: PHPUnit 12.5.45, psalm 6.21.4, igor-php `^0.11.0` and mago `^1.61`. `phpunit.xml` drops `cacheResult`, the PHPUnit 12.5 default.
+- `composer igor` runs `scripts/igor-pinned.sh`: igor-php 0.11.0, the release pinned there, kept in `vendor/` after its first download.
+- `composer mago` runs `scripts/mago-pinned.sh`: Mago 1.61.0, the release pinned there, checked against its SHA-256 before it runs, kept in `vendor/` after its first download.
+- `igor.json`: `Psr\` is back among the safe namespaces, which igor's own defaults include.
+
 ## [0.1.0-beta7] — 2026-11
 
 ### Fixed
